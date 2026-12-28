@@ -1,0 +1,17 @@
+{
+  "name": "sigilo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @sigilo/server --filter @sigilo/mobile dev",
+    "build": "pnpm --filter @sigilo/mobile build && pnpm --filter @sigilo/server build",
+    "test": "pnpm -r --workspace-concurrency=2 test",
+    "typecheck": "pnpm -r --workspace-concurrency=2 typecheck",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": { "@types/node": "^26.0.0", "typescript": "^7.1.2", "vitest": "^5.1.2" }
+}

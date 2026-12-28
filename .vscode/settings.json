@@ -1,0 +1,6 @@
+{
+  "editor.formatOnSave": false,
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.exclude": { "**/node_modules": true, "**/dist": true },
+  "search.exclude": { "**/pnpm-lock.yaml": true, "apps/mobile/android/**/build": true }
+}

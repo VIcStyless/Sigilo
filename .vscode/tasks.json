@@ -1,0 +1,7 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Sigilo: servidor + app", "type": "shell", "command": "pnpm dev", "isBackground": true, "problemMatcher": [] },
+    { "label": "Sigilo: pruebas", "type": "shell", "command": "pnpm check", "group": "test", "problemMatcher": "$tsc" }
+  ]
+}
