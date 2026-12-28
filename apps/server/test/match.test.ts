@@ -1,0 +1,72 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LIMITS } from '@sigilo/core';
+import { Phone, serve, skip, BASE, type Rig } from './kit.ts';
+
+const area = { kind: 'circle' as const, c: BASE, r: 400 };
+let rig: Rig; beforeAll(async () => { rig = await serve(); }); afterAll(() => rig.stop());
+const crew = async (...names: string[]): Promise<Phone[]> => Promise.all(names.map(async (n) => (await new Phone(rig.url, n).signup()).live()));
+async function game(names: string[], cfg: object = {}, mode = 'classic'): Promise<{ ps: [Phone, Phone, Phone]; code: string }> {
+  const ps = await crew(...names), h = ps[0]!, { code } = await h.ok('POST', '/api/rooms', { mode, area, cfg: { hideSec: 0, durationMin: 10, coins: 0, crateMin: 0, missions: false, shrink: 'none', ...cfg } });
+  for (const p of ps) await p.join(code); await h.act({ k: 'want', side: 'hunter' }); for (const p of ps.slice(1)) await p.act({ k: 'want', side: 'hider' }); ps.forEach((p, i) => p.at(i * 60)); return { ps: ps as [Phone, Phone, Phone], code };
+}
+
+describe('a match over the network', () => {
+  it('is played from the lobby to the prizes by three phones', async () => {
+    const { ps: [h, a, b], code } = await game(['Ana', 'Beto', 'Caro']);
+    await h.until(() => h.v!.players.length === 3 && h.v!.players.every((p) => p.q)); expect(a.v!.players.find((p) => p.id === h.id)!.at).toBeUndefined();
+    expect(await a.act({ k: 'start' })).toMatchObject({ err: 'host' }); expect(await h.act({ k: 'start' })).toEqual({ ok: true }); await h.until(() => h.v!.phase === 'playing');
+    await h.until(() => h.v!.pings.length === 2); expect(a.v!.pings).toHaveLength(0); // hunters see the ping, hiders do not
+    expect(a.v!.players.find((p) => p.id === h.id)?.at).toBeUndefined(); expect(JSON.stringify(a.v)).not.toContain(`"${h.v!.me.pin}"`);
+    expect(await a.act({ k: 'give', to: b.id, n: 40 })).toEqual({ ok: true }); await b.until(() => b.v!.me.credits === 140); expect(a.v!.me.credits).toBe(60);
+    a.at(4); a.at(4); await new Promise((r) => setTimeout(r, 60)); rig.app.rooms.code(code)!.m.p(a.id)!.gps = null; a.at(4);
+    await a.until(() => (rig.app.rooms.code(code)!.m.gap(rig.app.rooms.code(code)!.m.p(h.id)!, rig.app.rooms.code(code)!.m.p(a.id)!) ?? 99) < 10);
+    expect(await h.act({ k: 'tag', how: 'near' })).toEqual({ ok: true }); const c = await a.until(() => a.v!.claims[0]); expect(await a.act({ k: 'claim', id: c.id, ok: true })).toEqual({ ok: true }); await a.until(() => a.v!.me.team === 'hunter');
+    skip(rig.app, code, 400); expect(await h.act({ k: 'tag', how: 'pin', pin: b.v!.me.pin })).toEqual({ ok: true });
+    const end = await h.until(() => h.v!.result); expect(end).toMatchObject({ side: 'hunter', why: 'caught', ids: [h.id] });
+    const rw = await h.until(() => h.log.find((m) => m.k === 'reward')); expect(rw).toMatchObject({ r: { counted: true, achievements: [{ id: 'first', cores: 50 }] } });
+    const me = await h.ok('GET', '/api/me'), won = rw as { r: { xp: number; cores: number } }; expect(me.xp).toBeGreaterThan(20); expect(me.life).toMatchObject({ matches: 1, wins: 1, tags: 2 }); expect(me.cores).toBeGreaterThan(150); expect(won.r.cores).toBeGreaterThan(0);
+    const past = await h.ok('GET', '/api/history'); expect(past).toHaveLength(1); const rp = await h.ok('GET', `/api/replay/${past[0].id}`); expect(rp.people).toHaveLength(3); expect(rp.evs.some((e: { k: string }) => e.k === 'caught')).toBe(true);
+    const x = await new Phone(rig.url, 'Otro').signup(); expect((await x.api('GET', `/api/replay/${past[0].id}`)).s).toBe(403); const st = await b.ok('POST', `/api/story/${past[0].id}`); expect(st.x).toContain('Beto'); expect(st.ai).toBe(false);
+    expect(await h.act({ k: 'rematch' })).toEqual({ ok: true }); await b.until(() => b.v!.phase === 'lobby'); expect(b.v!.code).toBe(code);
+  });
+  it('survives a server restart in the middle, with the same roles, money and clock', async () => {
+    const one = await serve(), names = ['Dani', 'Eva', 'Fran'], ps = await Promise.all(names.map(async (n) => (await new Phone(one.url, n).signup()).live())) as [Phone, Phone, Phone];
+    const { code } = await ps[0].ok('POST', '/api/rooms', { mode: 'classic', area, cfg: { hideSec: 0, durationMin: 10, coins: 0 } }); for (const p of ps) await p.join(code); ps.forEach((p, i) => p.at(i * 60)); await ps[0].act({ k: 'start' }); await ps[1].until(() => ps[1].v!.phase === 'playing');
+    await ps[1].act({ k: 'give', to: ps[2].id, n: 30 }); const was = structuredClone(ps[2].v!); ps.forEach((p) => p.bye()); await one.app.stop();
+    const two = await serve({}, one.dir); for (const p of ps) { p.url = two.url; p.log = []; p.v = null; await p.live(); await p.until(() => p.v); }
+    expect(ps[2].v).toMatchObject({ code, phase: 'playing', endsAt: was.endsAt, me: { team: was.me.team, pin: was.me.pin } }); expect(ps[2].v!.me.credits).toBeGreaterThanOrEqual(130); ps.forEach((p) => p.bye()); await two.stop();
+  });
+  it('lets the native tracker report with the app closed, for that match only', async () => {
+    const { ps: [h, a], code } = await game(['Gema', 'Hugo'], { durationMin: 5 }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing'); const key = a.track; a.bye(); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online === false);
+    const f = [{ lng: BASE[0], lat: BASE[1] + 0.001, acc: 5, t: Date.now(), alt: 660, altAcc: 4 }], r = await a.api('POST', '/api/track', f, { 'x-track': key }); expect(r).toMatchObject({ s: 200, b: { on: true } }); expect(r.b.note).toContain('Clásico'); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online);
+    expect((await a.api('POST', '/api/track', f, { 'x-track': key.slice(0, -2) + 'xx' })).s).toBe(401); expect((await a.api('POST', '/api/track', f, { 'x-track': `${h.id}.${key.split('.').slice(1).join('.')}` })).s).toBe(401);
+    skip(rig.app, code, 301); await h.until(() => h.v!.phase === 'ended'); expect((await a.api('POST', '/api/track', f, { 'x-track': key })).b).toEqual({ on: false, every: 0 });
+  });
+  it('reserves global coins, pays with them and returns what is left', async () => {
+    const { ps: [h, a], code } = await game(['Iris', 'Jon'], { wallet: 'global', walletCap: 80, durationMin: 5 }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing');
+    expect(a.v!.me).toMatchObject({ credits: 80, wallet: 80 }); expect((await a.ok('GET', '/api/me')).cores).toBe(20); expect(await a.act({ k: 'buy', item: 'oracle' })).toMatchObject({ err: 'item' }); expect(await a.act({ k: 'buy', item: 'magnet' })).toEqual({ ok: true }); await a.until(() => a.v!.me.credits === 30);
+    skip(rig.app, code, 301); await a.until(() => a.log.find((m) => m.k === 'reward')); const w = await a.ok('GET', '/api/wallet'); expect(w.find((x: { why: string }) => x.why === 'refund').n).toBe(30); expect(w.find((x: { why: string }) => x.why === 'escrow').n).toBe(-80);
+  });
+  it('delivers match chat only to whoever may read it', async () => {
+    const { ps: [h, a, b] } = await game(['Kira', 'Luis', 'Mara'], { onCaught: 'out' }); const got = (p: Phone, x: string): boolean => p.log.some((m) => m.k === 'said' && m.m.some((s) => s.x === x));
+    b.send({ k: 'say', cid: 's0', to: 'team', x: 'en la sala' }); await h.until(() => got(h, 'en la sala')); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing');
+    a.send({ k: 'say', cid: 's1', to: 'team', x: 'solo equipo' }); await b.until(() => got(b, 'solo equipo')); a.send({ k: 'say', cid: 's2', to: 'near', x: 'susurro' }); b.send({ k: 'say', cid: 's3', to: 'all', x: 'hola a todos' }); await h.until(() => got(h, 'hola a todos')); expect(got(h, 'solo equipo')).toBe(false); expect(got(b, 'susurro')).toBe(false); expect(got(a, 'susurro')).toBe(true);
+    await h.act({ k: 'tag', how: 'pin', pin: a.v!.me.pin }); await a.until(() => a.v!.me.status === 'out'); a.send({ k: 'say', cid: 's4', to: 'team', x: 'está en el parque' }); await a.until(() => got(a, 'está en el parque')); await new Promise((r) => setTimeout(r, 80)); expect(got(b, 'está en el parque')).toBe(false); expect(got(h, 'está en el parque')).toBe(false);
+  });
+  it('relays camera frames only to people allowed to see that player', async () => {
+    const { ps: [h, a, b] } = await game(['Nora', 'Omar', 'Pau'], { camera: true }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing'); const jpg = Buffer.concat([Buffer.from([1, 0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
+    for (const p of [h, b]) p.send({ k: 'watch', who: [a.id] }); a.send({ k: 'cam', on: true }); await b.until(() => b.log.some((m) => m.k === 'cam' && m.on)); a.ws!.send(jpg); await b.until(() => b.bins.length); expect(b.bins[0]!.subarray(2, 2 + a.id.length).toString()).toBe(a.id); expect(h.bins).toHaveLength(0);
+    a.send({ k: 'cam', on: false }); await b.until(() => b.log.some((m) => m.k === 'cam' && !m.on)); a.ws!.send(jpg); await new Promise((r) => setTimeout(r, 80)); expect(b.bins).toHaveLength(1);
+  });
+  it('sends little: only what changed', async () => {
+    const { ps: [h, a] } = await game(['Quim', 'Rosa']); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing'); await new Promise((r) => setTimeout(r, 700)); a.log = []; await new Promise((r) => setTimeout(r, 2600)); const bytes = JSON.stringify(a.log).length; expect(bytes / 2.6).toBeLessThan(2500); expect(JSON.stringify(a.log)).not.toContain('"cfg"');
+  });
+  it('practises against bots without prizes', async () => {
+    const h = (await crew('Sara'))[0]!; const { code } = await h.ok('POST', '/api/rooms', { mode: 'infection', area, cfg: { hideSec: 0, durationMin: 5 }, bots: 6 }); await h.join(code); h.at(0); expect(await h.act({ k: 'start' })).toEqual({ ok: true }); await h.until(() => h.v!.players.length === 7 && h.v!.phase === 'playing');
+    skip(rig.app, code, 400); await h.until(() => h.log.find((m) => m.k === 'reward')); expect(h.log.find((m) => m.k === 'reward')).toMatchObject({ r: { counted: false, xp: 0, cores: 0 } }); expect((await h.ok('GET', '/api/me')).cores).toBe(100);
+  });
+  it('refuses strangers, bad codes and garbage', async () => {
+    const h = (await crew('Tono'))[0]!; h.send({ k: 'join', code: 'ZZZZZ' }); await h.until(() => h.log.some((m) => m.k === 'err' && m.e === 'room')); h.ws!.send('{"k":"act","cid":"x","a":{"k":"give","to":5}}'); h.ws!.send('nope'); h.ws!.send(Buffer.alloc(10)); h.send({ k: 'clock', c: 5 }); await h.until(() => h.log.some((m) => m.k === 'clock' && m.c === 5));
+    const x = new Phone(rig.url, 'x'); x.tok = 'a'.repeat(43); expect((await x.api('GET', '/api/me')).s).toBe(401); await expect(x.live()).rejects.toThrow(); expect((await h.api('POST', '/api/rooms', { mode: 'classic', area: { kind: 'poly', pts: [[0, 0]] } })).s).toBe(400); expect((await h.api('POST', '/api/media?k=img', Buffer.from('<script>alert(1)</script>'))).s).toBe(415); expect(LIMITS.minAge).toBe(14);
+  });
+});

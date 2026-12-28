@@ -1,0 +1,25 @@
+{
+  "name": "@sigilo/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "start": "node dist/server.js",
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/server.js --minify-syntax --legal-comments=none --banner:js=\"import{createRequire as __r}from'module';const require=__r(import.meta.url);\"",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@sigilo/core": "workspace:^",
+    "fastify": "^5.12.10",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2"
+  }
+}

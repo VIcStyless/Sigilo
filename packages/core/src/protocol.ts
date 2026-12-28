@@ -47,18 +47,20 @@ export type ToServer =
   | { k: 'join'; code: string } | { k: 'part'; quit?: boolean } | { k: 'full' }
   | { k: 'fix'; f: RawFix[] }
   | { k: 'act'; cid: string; a: Act }
-  | { k: 'say'; cid: string; to: SayTo; x: string }
+  | { k: 'say'; cid: string; to: SayTo; x: string; media?: string; dur?: number }
   | { k: 'emote'; x: string }
   | { k: 'cam'; on: boolean; face?: boolean } | { k: 'watch'; who: string[] }
   | { k: 'typing'; chat: string } | { k: 'read'; chat: string; id: number } | { k: 'got'; chat: string; id: number };
 export type SayTo = 'all' | 'team' | 'near' | 'ghost';
-export interface Said { id: number; cid?: string; by: string; to: SayTo; x: string; t: number }
+export interface Said { id: number; cid?: string; by: string; to: SayTo; x: string; t: number; /** walkie-talkie: plays by itself */ media?: string; dur?: number }
 /** Sections of the view that changed since the last message. Players travel one by one. */
 export type ViewPatch = Partial<Omit<View, 'players' | 'mt'>> & { set?: PubPlayer[]; del?: string[] };
 export type ToClient =
   | { k: 'hi'; me: string; now: number; match: string | null; v: number }
   | { k: 'clock'; c: number; s: number }
   | { k: 'view'; full?: View; d?: ViewPatch; mt: number; rt: number; run: boolean }
+  /** `track` lets the native tracker report positions for this match and nothing else */
+  | { k: 'joined'; id: string; code: string; track: string }
   | { k: 'gone'; why: 'closed' | 'kicked' | 'left' | 'none' }
   | { k: 'ev'; e: Ev[] } | { k: 'res'; cid: string; r: ActResult } | { k: 'said'; m: Said[] }
   | { k: 'emote'; who: string; x: string } | { k: 'cam'; who: string; on: boolean; face?: boolean }
