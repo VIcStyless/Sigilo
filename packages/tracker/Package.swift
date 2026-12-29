@@ -5,11 +5,11 @@ let package = Package(
     name: "SigiloTracker",
     platforms: [.iOS(.v16)],
     products: [.library(name: "SigiloTracker", targets: ["TrackerPlugin"])],
-    dependencies: [.package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "9.0.0")],
+    dependencies: [.package(name: "capacitor-ios", path: "../../apps/mobile/ios/App/CapApp-SPM/symlinks/capacitor-ios")],
     targets: [
         .target(
             name: "TrackerPlugin",
-            dependencies: [.product(name: "Capacitor", package: "capacitor-swift-pm"), .product(name: "Cordova", package: "capacitor-swift-pm")],
+            dependencies: [.product(name: "Capacitor", package: "capacitor-ios")],
             path: "ios/Sources/TrackerPlugin"),
         .testTarget(name: "TrackerPluginTests", dependencies: ["TrackerPlugin"], path: "ios/Tests/TrackerPluginTests"),
     ]

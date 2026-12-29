@@ -11,7 +11,7 @@ const plug = <T>(m: string, a: object = {}): Promise<T> => p.evaluate(([k, x]) =
 
 console.log('status', await plug('status'));
 // Locate button: our explanation, the system's question and then the map moves.
-await p.getByRole('button', { name: /Centrar|ubicación|Ir a mi/i }).first().click(); await p.getByText('Sigilo necesita tu ubicación').waitFor(); await p.getByRole('button', { name: 'Continuar' }).click(); await tap(/permission_allow_foreground_only/); await sleep(5000); await shot(`${OUT}/c1.png`); console.log('here', await plug('here'), 'status', await plug('status'));
+await p.getByRole('button', { name: 'Ir a mí' }).click(); await p.getByText('Sigilo necesita tu ubicación').waitFor(); await p.getByRole('button', { name: 'Continuar' }).click(); await tap(/permission_allow_foreground_only/); await sleep(5000); await shot(`${OUT}/c1.png`); console.log('here', await plug('here'), 'status', await plug('status'));
 
 // Compass: the emulator's magnetic field turned by hand.
 const heads = async (field: string): Promise<{ h: number; pitch: number; acc: number } | null> => { await adb('emu', 'sensor', 'set', 'acceleration', '0:0:9.81'); await adb('emu', 'sensor', 'set', 'magnetic-field', field); return p.evaluate(async () => { const T = (window as any).Capacitor.Plugins.Tracker; let last: any = null; const l = await T.addListener('heading', (x: any) => { last = x; }); await T.heading({ on: true }); await new Promise((r) => setTimeout(r, 2500)); await T.heading({ on: false }); await l.remove(); return last && { h: Math.round(last.h), pitch: Math.round(last.pitch), acc: Math.round(last.acc), m: last.m.map((v: number) => Math.round(v * 100) / 100) }; }); };

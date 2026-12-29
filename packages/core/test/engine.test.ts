@@ -32,7 +32,7 @@ class Rig {
 }
 const far = (r: Rig) => { r.names.forEach((n, i) => r.put(n, i * 90 - 150, 0)); return r; };
 
-describe('bugs reported in HideZone and Manhunt', () => {
+describe('what players complain about in other games of this kind', () => {
   it('1. a tag next to someone always registers, with bad GPS too', () => {
     const r = far(new Rig('classic', ['h', 'a', 'b', 'c'])).hunt();
     r.acc = 18; r.warp('h', 200).warp('a', 212).run(8);

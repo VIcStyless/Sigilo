@@ -1,0 +1,5 @@
+NSCameraUsageDescription = "For ping photos, live view, match recordings and scanning yourself in 3D. Only when you turn them on.";
+NSLocationWhenInUseUsageDescription = "To play. During a match, those who play with you see it as the rules say. It goes off when the match ends.";
+NSMicrophoneUsageDescription = "For voice notes, asking for help aloud and the sound of your recordings. Only when you use them.";
+NSMotionUsageDescription = "To know which floor you are on, where you point your phone and when you are standing still.";
+"match" = "With an approximate location, nobody could find anybody. It is only used during the match.";

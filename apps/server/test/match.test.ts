@@ -36,6 +36,10 @@ describe.concurrent('a match over the network', () => {
     const two = await serve({}, one.dir); for (const p of ps) { p.url = two.url; p.log = []; p.v = null; await p.live(); await p.until(() => p.v); }
     expect(ps[2].v).toMatchObject({ code, phase: 'playing', endsAt: was.endsAt, me: { team: was.me.team, pin: was.me.pin } }); expect(ps[2].v!.me.credits).toBeGreaterThanOrEqual(130); ps.forEach((p) => p.bye()); await two.stop();
   });
+  it('keeps the machine awake while there is a match, and only then', async () => {
+    const { Awake } = await import('../src/awake.ts'), Fastify = (await import('fastify')).default, web = Fastify(); let live = false, url = ''; const w = new Awake(web, () => url, () => live, true, 30); url = await web.listen({ port: 0, host: '127.0.0.1' }); const wait = async (n: number): Promise<void> => { for (let i = 0; i < 200 && w.open !== n; i++) await new Promise((q) => setTimeout(q, 10)); expect(w.open).toBe(n); };
+    await new Promise((q) => setTimeout(q, 100)); expect(w.open).toBe(0); live = true; await wait(1); live = false; await wait(0); expect((await fetch(`${url}/api/awake`)).status).toBe(404); w.stop(); await web.close();
+  });
   it('lets the native tracker report with the app closed, for that match only', async () => {
     const { ps: [h, a], code } = await game(['Gema', 'Hugo'], { durationMin: 5 }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing'); const key = a.track; a.bye(); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online === false);
     const f = [{ lng: BASE[0], lat: BASE[1] + 0.001, acc: 5, t: Date.now(), alt: 660, altAcc: 4 }], r = await a.api('POST', '/api/track', f, { 'x-track': key }); expect(r).toMatchObject({ s: 200, b: { on: true } }); expect(r.b.note).toContain('Clásico'); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online);

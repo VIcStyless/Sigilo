@@ -12,3 +12,6 @@ apps/mobile/dev/.cache/
 packages/tracker/android/build/
 packages/tracker/.build/
 packages/tracker/Package.resolved
+.kotlin/
+docs/PLAN.md
+docs/INVESTIGACION.md

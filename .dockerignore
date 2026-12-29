@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+**/build
+**/.gradle
+**/.kotlin
+**/.data
+.git
+.github
+.local
+.vscode
+docs
+e2e
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/public/models
+apps/mobile/dev/.cache
+**/.env*

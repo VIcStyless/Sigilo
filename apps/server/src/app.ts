@@ -6,6 +6,7 @@ import { MODES } from '@sigilo/core';
 import { ZodError } from 'zod';
 import { Ai } from './ai.ts';
 import { Auth } from './auth.ts';
+import { Awake } from './awake.ts';
 import { Chats } from './chat.ts';
 import { Db } from './db.ts';
 import type { Env } from './env.ts';
@@ -16,7 +17,7 @@ import { Rooms } from './rooms.ts';
 import { Users } from './users.ts';
 import { clip, Oops, token } from './util.ts';
 
-export interface App extends Ctx { web: FastifyInstance; stop(): Promise<void>; daily(): Promise<void> }
+export interface App extends Ctx { web: FastifyInstance; awake: Awake; stop(): Promise<void>; daily(): Promise<void> }
 const DAY = 86_400_000;
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' ws: wss: https: blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
@@ -37,6 +38,8 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
     const s = (e as { statusCode?: number }).statusCode ?? 500; if (s >= 500) { r.log.error(e); console.error(r.method, r.url.split('?')[0], e); } return res.code(s).send({ e: s === 413 ? 'big' : s < 500 ? 'bad' : 'server' });
   });
   auth.routes(web); media.routes(web); routes(web, ctx);
+  const awake = new Awake(web, () => env.url, () => [...rooms.byId.values()].some((r) => r.m.live), env.sleeps);
+  web.get('/.well-known/assetlinks.json', async (_, res) => res.header('cache-control', 'public, max-age=3600').send([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: env.scheme, sha256_cert_fingerprints: env.certs } }]));
 
   /* the game itself, for browsers, and invitation links with a proper preview */
   const index = join(env.web, 'index.html');
@@ -86,5 +89,5 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
   rooms.restore(); rooms.run();
   const timer = setInterval(() => { const d = new Date().toISOString().slice(0, 10); if (db.kv('daily') !== d) { db.put('daily', d); void daily().catch((e) => console.error('daily', e)); } }, 60_000); timer.unref();
   for (const t of env.admins) { const u = users.byTag(t); if (u && u.role !== 'admin') users.patch(u, { role: 'admin' }); }
-  return { ...ctx, web, daily, async stop() { clearInterval(timer); rooms.stop(); hub.stop(); await web.close(); db.close(); } };
+  return { ...ctx, web, awake, daily, async stop() { clearInterval(timer); awake.stop(); rooms.stop(); hub.stop(); await web.close(); db.close(); } };
 }

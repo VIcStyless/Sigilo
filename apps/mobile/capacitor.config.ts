@@ -5,10 +5,12 @@ const config: CapacitorConfig = {
   appName: 'Sigilo',
   webDir: 'dist',
   backgroundColor: '#070b0a',
-  android: { allowMixedContent: false },
+  // Android already makes room for the keyboard by itself.
+  android: { allowMixedContent: false, includePlugins: ['@capacitor/app', '@capacitor/browser', '@capacitor/haptics', '@capacitor/preferences', '@capacitor/share', '@capacitor/splash-screen', '@sigilo/tracker'] },
   ios: { contentInset: 'never', scheme: 'Sigilo' },
   plugins: {
     SplashScreen: { launchAutoHide: false, backgroundColor: '#070b0a', showSpinner: false },
+    Keyboard: { resize: 'native', style: 'DARK' },
     SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' },
   },
 };

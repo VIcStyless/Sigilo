@@ -1,0 +1,5 @@
+NSCameraUsageDescription = "Para las fotos de los pings, la vista en directo, grabar la partida y escanearte en 3D. Solo cuando tú lo actives.";
+NSLocationWhenInUseUsageDescription = "Para jugar. Durante la partida la ven quienes juegan contigo, según las reglas. Se apaga al acabar.";
+NSMicrophoneUsageDescription = "Para las notas de voz, preguntar en voz alta y el sonido de tus grabaciones. Solo cuando los uses.";
+NSMotionUsageDescription = "Para saber en qué planta estás, hacia dónde apuntas y cuándo estás quieto.";
+"match" = "Con una ubicación aproximada nadie podría encontrar a nadie. Solo se usa durante la partida.";
