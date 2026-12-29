@@ -32,12 +32,13 @@ final class HandTests: XCTestCase {
         let x = c["x"] ?? "", wait = Double(c["wait"] ?? "") ?? 10
         switch c["do"] {
         case "front": app.activate(); return "front"
-        case "tap": guard let e = find(app, x, wait) else { return nil }; e.tap(); return e.label
+        // Everything is read before touching: what is touched may leave the screen, and asking about it then ends the test.
+        case "tap": guard let e = find(app, x, wait) else { return nil }; let name = e.label; e.tap(); return name
         case "see": return find(app, x, wait)?.label
         case "type":
             guard let e = find(app, x, wait, .textField) ?? find(app, x, 1, .textView) else { return nil }
             e.tap(); Thread.sleep(forTimeInterval: 1.2); let keys = app.keyboards.firstMatch
-            let hidden = keys.exists && e.frame.maxY > keys.frame.minY; e.typeText(c["v"] ?? ""); return hidden ? "behind the keyboard: \(e.frame) \(keys.frame)" : ""
+            let box = e.frame, top = keys.exists ? keys.frame.minY : .infinity; e.typeText(c["v"] ?? ""); return box.maxY > top ? "behind the keyboard: \(box) \(top)" : ""
         case "alert": guard let b = find(phone, x, wait, .button) else { return nil }; b.tap(); return x
         case "home": XCUIDevice.shared.press(.home); return "home"
         // There is no public way to press the side button in a test.
