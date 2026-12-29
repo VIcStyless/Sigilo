@@ -51,6 +51,9 @@ create table feedback(id text primary key, by text, k text not null, title text 
 create table fvotes(feedback text not null references feedback on delete cascade, user text not null references users on delete cascade, primary key(feedback, user)) strict, without rowid;
 create table modlog(id integer primary key, user text not null, by text not null, what text not null, why text not null default '', t integer not null, until integer not null default 0) strict;
 create table kv(k text primary key, v text not null, t integer not null) strict;
+`, `
+create table povs(id text primary key references media on delete cascade, match text not null, user text not null references users on delete cascade, t integer not null, dur integer not null, side text not null, snd integer not null, unique(match, user, t)) strict;
+create index media_age on media(kind, t);
 `];
 
 type Row = Record<string, unknown>;

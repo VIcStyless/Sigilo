@@ -7,13 +7,15 @@ import type { Zone } from './zone.ts';
 
 export type Phase = 'lobby' | 'hiding' | 'playing' | 'ended';
 export type EffectKind = ItemId | 'immune' | 'exposed' | 'stuck' | 'locked' | 'tagcd' | 'antidote' | 'jammed';
-export interface Effect { k: EffectKind; until: number; at?: LngLat; who?: string; n?: number }
+export interface Effect { k: EffectKind; until: number; at?: LngLat; who?: string; n?: number; ids?: string[] }
 
 export interface Mission { id: string; k: 'reach' | 'walk' | 'still' | 'coins' | 'dare' | 'task'; goal: number; prog: number; pay: number; at?: LngLat; r?: number; until: number }
 export interface Stats {
   dist: number; tags: number; coins: number; rescues: number; pinged: number; items: number; given: number;
   climb: number; survived: number; missions: number; crates: number; close: number; top: number; objectives: number;
 }
+/** Photos taken when a ping fires: ids of the pictures, from each camera. */
+export interface Shots { back?: string; front?: string }
 export type Want = 'hunter' | 'hider' | 'watch' | null;
 
 /** Loose per-mode player data. */
@@ -37,6 +39,12 @@ export interface Player {
   caughtAt?: number; caughtBy?: string; ecto: number;
   st: Stats; odo: LngLat | null; odoAlt: number | null; trail: { t: number; p: LngLat }[];
   m: PlayerMode; cids: string[]; hunted: number; blur?: { c: LngLat; r: number };
+  /** unlocked until the match ends */
+  kit?: ItemId[];
+  /** whether they agree to send photos with their pings, the one being asked for and the last they sent */
+  cam?: boolean; snap?: { t: number; until: number }; shots?: Shots;
+  /** recording their point of view */
+  rec?: boolean;
 }
 
 export type ObjKind =
@@ -52,6 +60,8 @@ export interface Ping {
   id: string; who: string; at: LngLat; r: number; t: number; until: number; to: Audience; k: 'pos' | 'noise' | 'photo' | 'echo';
   /** ms the position was old when the ping fired */
   age: number; floor?: number | null; media?: string; named: boolean;
+  /** `ask`: a photo is on its way. `camAt`: a decoy's old photo waits as long as a real one would take */
+  cam?: Shots; camAt?: number; ask?: boolean;
 }
 export interface Claim { id: string; by: string; target: string; how: TagMethod; t: number; until: number; state: 'open' | 'disputed'; judge?: string; photo?: string; bribe?: number }
 
@@ -77,6 +87,8 @@ export interface MatchState {
   zone: Zone; zoneTold: number; nextPing: number; freshAsked: boolean; nextIncome: number; nextCrate: number; nextCoin: number;
   players: Record<string, Player>; objs: Obj[]; pings: Ping[]; claims: Claim[];
   altRef: number | null; teamCd: Record<string, number>; m: ModeData; result: Result | null;
+  /** every ping photo of the match, for the replay */
+  snaps?: { t: number; who: string; cam: Shots }[];
 }
 
 /* ---------- what each phone receives: only what that player is allowed to know ---------- */
@@ -84,18 +96,21 @@ export interface PubPlayer {
   id: string; name: string; look: unknown; level: number; bot?: boolean; remote?: boolean; referee?: boolean;
   team?: Team; role?: string; status: Status; online: boolean; ready: boolean; want?: Want; score?: number;
   at?: LngLat; acc?: number; hdg?: number | null; spd?: number; q?: Quality; floor?: number | null; gold?: number; flag?: boolean;
+  cam?: boolean; rec?: boolean;
 }
 export interface MeView {
   id: string; team: Team; role: string; status: Status; credits: number; wallet: number; cores: number; score: number; pin: string; qr: string;
   fx: Effect[]; cds: Partial<Record<ItemId, number>>; bag: ItemId[]; mission: Mission | null; blind: boolean; stats: Stats;
   out: { left: number; punished: boolean } | null; edge: number | null; danger: number; ecto: number; mode: PlayerMode;
-  hold: { id: string; pct: number } | null; caughtBy?: string; floor: number | null; q: Quality;
+  hold: { id: string; pct: number } | null; caughtBy?: string; floor: number | null; q: Quality; kit: ItemId[];
+  /** match time of the next photo of this player, or 0, and the photo wanted right now */
+  shot: number; snap: { t: number; until: number } | null;
 }
 export interface View {
   id: string; code: string; name: string; round: number; mode: ModeId; cfg: Settings; area: Shape; phase: Phase; host: string;
   mt: number; paused: boolean; sos: { by: string; t: number } | null;
   huntAt: number; endsAt: number; nextPing: number;
-  me: MeView; players: PubPlayer[]; pings: Omit<Ping, 'to'>[]; objs: Obj[]; claims: Claim[];
+  me: MeView; players: PubPlayer[]; pings: Omit<Ping, 'to' | 'camAt' | 'ask'>[]; objs: Obj[]; claims: Claim[];
   zone: { now: Shape; next: Shape | null; startAt: number; endAt: number; moving: boolean } | null;
   mode2: ModeData; result: Result | null; left: { hunter: number; hider: number; solo: number };
 }
@@ -113,6 +128,7 @@ export type Act =
   | { k: 'buy'; item: ItemId; at?: LngLat; who?: string } | { k: 'give'; to: string; n: number }
   | { k: 'beacon'; at: LngLat; x: string } | { k: 'sos' } | { k: 'sosEnd' }
   | { k: 'haunt'; x: 'chill' | 'gift' | 'echo'; who?: string; at?: LngLat }
+  | { k: 'use'; item: ItemId } | { k: 'pingcam'; on: boolean } | { k: 'snap'; t: number; back?: string; front?: string } | { k: 'rec'; on: boolean }
   | { k: 'photo'; media: string } | { k: 'noise'; lvl: number } | { k: 'moved' }
   | { k: 'flag' } | { k: 'vote'; who: string } | { k: 'accuse'; who: string } | { k: 'report' };
 export type ActErr =
@@ -120,12 +136,13 @@ export type ActErr =
   | 'item' | 'useless' | 'place' | 'method' | 'off' | 'amount' | 'few' | 'area' | 'paused' | 'late' | 'full' | 'emp' | 'stuck' | 'blind' | 'voted';
 export type ActResult = { ok: true; x?: string; n?: number } | { ok: false; err: ActErr; n?: number };
 
-export interface Ev { id: number; t: number; k: EvKind; to: Audience; a?: string; b?: string; n?: number; x?: string; at?: LngLat }
+export interface Ev { id: number; t: number; k: EvKind; to: Audience; a?: string; b?: string; n?: number; x?: string; at?: LngLat; cam?: Shots }
 export const EV_KINDS = [
   'join', 'leave', 'kicked', 'host', 'start', 'hunt', 'end', 'role', 'fresh', 'ping', 'pinged', 'missed', 'zoneSoon', 'zoneMove', 'out', 'back', 'exposed', 'seen',
   'claim', 'claimed', 'caught', 'disputed', 'void', 'life', 'bribe', 'bribed', 'freed', 'jailbreak', 'buy', 'scan', 'scanned', 'track', 'tracked', 'mine', 'mined', 'glue', 'glued',
   'nuke', 'nuked', 'drone', 'freeze', 'emp', 'blackout', 'jam', 'hunch', 'dead', 'coin', 'core', 'crate', 'opened', 'mission', 'done', 'give', 'target', 'bomb', 'boom', 'flagUp', 'flagDrop',
   'score', 'golden', 'meteor', 'hit', 'lab', 'cure', 'healed', 'data', 'exit', 'escaped', 'photo', 'photoIn', 'vote', 'expelled', 'stop', 'blocked', 'amber', 'red', 'green', 'moved',
   'noise', 'body', 'clue', 'armed', 'summit', 'robbed', 'found', 'sos', 'sosEnd', 'pause', 'resume', 'extend', 'fast', 'mock', 'signal', 'chill', 'gift', 'beacon', 'oracle', 'mole',
+  'snapIn', 'xray', 'xrayed', 'rec',
 ] as const;
 export type EvKind = (typeof EV_KINDS)[number];

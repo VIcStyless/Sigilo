@@ -15,7 +15,7 @@ export const ITEM_IDS = [
   // hiders
   'camo', 'decoy', 'shield', 'freeze', 'undercover', 'smoke', 'gut', 'secondlife', 'swap', 'falsetrail', 'emp', 'jam', 'oracle',
   // anyone
-  'airdrop', 'magnet', 'boost',
+  'airdrop', 'magnet', 'boost', 'xray',
 ] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 

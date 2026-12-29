@@ -23,7 +23,7 @@ const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; wor
 export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } = {}): Promise<App> {
   const web = Fastify({ logger: o.quiet ? false : { level: 'warn' }, trustProxy: true, bodyLimit: 512 * 1024, forceCloseConnections: true });
   const db = new Db(o.memory ? null : env.data); let key = db.kv('secret'); if (!key) { key = token(); db.put('secret', key); }
-  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data), ai = new Ai(env, db), auth = new Auth(env, users);
+  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data, env.mediaMax), ai = new Ai(env, db), auth = new Auth(env, users);
   const ctx: Ctx = { env, db, users, hub, rooms, chats, media, ai, auth };
 
   web.addHook('onRequest', async (r, res) => {
@@ -79,7 +79,7 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
   });
 
   const daily = async (): Promise<void> => {
-    const now = Date.now(); db.run('update history set replay=null where replay is not null and t<?', now - 7 * DAY); db.run('delete from history where t<?', now - 365 * DAY); db.run("delete from kv where k like 'ai:%' and t<?", now - 30 * DAY); db.run("delete from kv where (k like 'share:%' or k like 'story:%') and t<?", now - 30 * DAY); db.run("delete from reports where state='closed' and t<?", now - 180 * DAY);
+    const now = Date.now(); db.run('update history set replay=null where replay is not null and t<?', now - 7 * DAY); db.run('delete from history where t<?', now - 365 * DAY); db.run("delete from kv where k like 'ai:%' and t<?", now - 30 * DAY); db.run("delete from kv where (k like 'share:%' or k like 'story:%' or k like 'pov:%') and t<?", now - 30 * DAY); db.run("delete from reports where state='closed' and t<?", now - 180 * DAY);
     db.run('delete from sessions where seen<?', now - 400 * DAY); await media.sweep(now); if (ai.on && new Date(now).getDay() === 1 && now - Number(db.get<{ t: number }>("select t from kv where k='review'")?.t ?? 0) > 5 * DAY) await review(ctx); db.raw.exec('pragma optimize');
   };
   rooms.restore(); rooms.run();

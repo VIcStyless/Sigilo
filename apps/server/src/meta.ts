@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
-import { challengeKeys, challengesFor, cleanSettings, LIMITS, MODE_IDS, MODES, type FriendRow, type Friendship, type ModeId, type ReplayData } from '@sigilo/core';
+import { challengeKeys, challengesFor, cleanSettings, LIMITS, MODE_IDS, MODES, type FriendRow, type Friendship, type ModeId, type Pov, type ReplayData } from '@sigilo/core';
 import { z } from 'zod';
 import type { Ai, Triage } from './ai.ts';
 import { oldEnough, type Auth } from './auth.ts';
@@ -56,9 +56,21 @@ export function routes(app: FastifyInstance, x: Ctx): void {
   });
 
   /* ---------- media ---------- */
-  app.addContentTypeParser(['application/octet-stream', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/webm', 'audio/ogg', 'audio/mp4'], { parseAs: 'buffer', bodyLimit: LIMITS.scan }, (_r, b, done) => done(null, b));
-  app.post<P>('/api/media', { bodyLimit: LIMITS.scan }, async (r) => { const u = me(r); if (u.muted > Date.now()) throw new Oops(403, 'muted'); if (!hub.lim.take(`media:${u.id}`, 20, 0.2)) throw new Oops(429, 'slow'); if (!Buffer.isBuffer(r.body)) throw new Oops(415, 'media'); const k = z.enum(['img', 'voice', 'walkie', 'snap', 'scan']).parse(r.query.k) as MediaKind; return media.save(u.id, k, r.body); });
+  app.addContentTypeParser(['application/octet-stream', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/webm', 'audio/ogg', 'audio/mp4', 'video/mp4', 'video/webm'], { parseAs: 'buffer', bodyLimit: LIMITS.scan }, (_r, b, done) => done(null, b));
+  app.post<P>('/api/media', { bodyLimit: LIMITS.scan }, async (r) => { const u = me(r); if (u.muted > Date.now()) throw new Oops(403, 'muted'); const k = z.enum(['img', 'voice', 'walkie', 'snap', 'scan']).parse(r.query.k) as MediaKind; if (!hub.lim.take(`${k === 'snap' ? 'snap' : 'media'}:${u.id}`, 20, 0.2)) throw new Oops(429, 'slow'); if (!Buffer.isBuffer(r.body)) throw new Oops(415, 'media'); return media.save(u.id, k, r.body); });
   app.delete<P>('/api/media/:id', async (r) => { const u = me(r), m = need(db.get<{ id: string }>('select id from media where id=? and user=?', r.params.id!, u.id), 'media').id; if (u.look.scan === m) users.setLook(u, { ...u.look, scan: null }); await media.drop([m]); return { ok: true }; });
+  /* recordings: small pieces that arrive during the match or later, whenever the phone can */
+  const played = (ref: string, uid: string): boolean => { const [mid = '', round] = ref.split('-'), m = rooms.byId.get(mid)?.m; if (m && String(m.s.round) === round) return !!m.p(uid) && m.p(uid)!.team !== 'spectator'; const h = db.get<{ people: string }>('select people from history where id=?', ref); return !!h && (JSON.parse(h.people) as { id: string }[]).some((p) => p.id === uid); };
+  const pieces = (ref: string): Pov[] => db.all<Omit<Pov, 'snd'> & { snd: number }>('select id,user who,t,dur,side,snd from povs where match=? order by t', ref).map((p) => ({ ...p, snd: !!p.snd }));
+  app.post<P>('/api/pov/:match', { bodyLimit: LIMITS.pov }, async (r) => {
+    const u = me(r), ref = r.params.match!, q = z.object({ t: z.coerce.number().int().positive(), d: z.coerce.number().int().min(200).max(60_000), s: z.enum(['back', 'front']), a: z.enum(['0', '1']) }).parse(r.query);
+    if (u.muted > Date.now()) throw new Oops(403, 'muted'); if (db.kv(`pov:${ref}`) !== '1' || !played(ref, u.id)) throw new Oops(403, 'match'); if (!hub.lim.take(`pov:${u.id}`, 60, 1)) throw new Oops(429, 'slow'); if (!Buffer.isBuffer(r.body)) throw new Oops(415, 'media');
+    const twin = db.get<{ id: string }>('select id from povs where match=? and user=? and t=?', ref, u.id, q.t); if (twin) return twin;
+    const sum = (w: string, ...a: string[]): number => db.get<{ n: number }>(`select coalesce(sum(m.size),0) n from povs p join media m on m.id=p.id where p.match=?${w}`, ref, ...a)!.n + (r.body as Buffer).length; if (sum(' and p.user=?', u.id) > LIMITS.povMine || sum('') > LIMITS.povMatch) throw new Oops(507, 'full');
+    const m = await media.save(u.id, 'pov', r.body); if (!db.run('insert or ignore into povs values(?,?,?,?,?,?,?)', m.id, ref, u.id, q.t, q.d, q.s, Number(q.a))) { await media.drop([m.id]); return db.get<{ id: string }>('select id from povs where match=? and user=? and t=?', ref, u.id, q.t)!; } return { id: m.id };
+  });
+  app.get<P>('/api/pov/:match', async (r) => { if (!played(r.params.match!, me(r).id)) throw new Oops(403, 'match'); return pieces(r.params.match!); });
+  app.delete<P>('/api/pov/:match', async (r) => { const l = db.all<{ id: string }>('select id from povs where match=? and user=?', r.params.match!, me(r).id).map((p) => p.id); await media.drop(l); return { n: l.length }; });
   app.post<P>('/api/transcribe/:msg', async (r) => {
     const u = me(r), m = chats.one(Number(r.params.msg)); chats.see(m.chat, u.id); if (m.k !== 'voice' || !m.media) throw new Oops(400, 'message'); const k = `stt:${m.media}`, hit = db.kv(k); if (hit) return { x: hit };
     const f = need(db.get<{ mime: string }>('select mime from media where id=?', m.media), 'media'), t = await ai.transcribe(await readFile(media.file(m.media)), f.mime, u.lang); if (!t) throw new Oops(503, 'ai'); db.put(k, t); return { x: t };
@@ -107,7 +119,8 @@ export function routes(app: FastifyInstance, x: Ctx): void {
   interface Past { id: string; mode: ModeId; t: number; secs: number; humans: number; result: string; people: string; has: number; story: string | null; name: string }
   app.get('/api/history', async (r) => { const u = me(r); return db.all<Past & { place: number; won: number; xp: number; cores: number; team: string }>('select h.id,h.name,h.mode,h.t,h.secs,h.humans,h.replay is not null has,p.place,p.won,p.xp,p.cores,p.team from history h join played p on p.match=h.id where p.user=? order by h.t desc limit 60', u.id); });
   const replay = (mid: string, u: User): { d: ReplayData | null; row: Past } => { const row = need(db.get<Past & { replay: Uint8Array | null }>('select *, replay is not null has from history where id=?', mid), 'match'), ps = JSON.parse(row.people) as { id: string }[]; if (!ps.some((p) => p.id === u.id) && db.kv(`share:${mid}`) !== '1') throw new Oops(403, 'match'); return { row, d: row.replay ? (JSON.parse(gunzipSync(row.replay).toString()) as ReplayData) : null }; };
-  app.get<P>('/api/replay/:id', async (r) => { const { d } = replay(r.params.id!, me(r)); if (!d) throw new Oops(410, 'expired'); return d; });
+  // A shared replay shows the routes. The pictures stay among those who played.
+  app.get<P>('/api/replay/:id', async (r) => { const u = me(r), { d, row } = replay(r.params.id!, u); if (!d) throw new Oops(410, 'expired'); const { snaps, ...rest } = d; return d.people.some((p) => p.id === u.id) ? { ...rest, ...(snaps && { snaps }), ...(db.kv(`pov:${row.id}`) === '1' && { povs: pieces(row.id) }) } : rest; });
   app.post<P>('/api/replay/:id/share', async (r) => { const u = me(r), b = z.object({ chat: key.optional() }).parse(r.body ?? {}), { row } = replay(r.params.id!, u); db.put(`share:${row.id}`, '1'); if (b.chat) chats.send(u.id, b.chat, { cid: `rp-${row.id}-${b.chat}`.slice(0, 40), k: 'replay', x: `${row.id}:${row.mode}` }); return { ok: true }; });
   app.post<P>('/api/story/:id', async (r) => { const u = me(r), { d, row } = replay(r.params.id!, u), k = `story:${row.id}:${u.lang}`, hit = db.kv(k); if (hit) return { x: hit, ai: true }; if (!d) throw new Oops(410, 'expired'); const s = await ai.story(d, u.lang); if (s.ai) db.put(k, s.x); return s; });
 

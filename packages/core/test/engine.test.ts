@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dest, Match, type Act, type ActResult, type LngLat, type ModeId, type RawFix } from '../src/index.ts';
+import { dest, dist, Match, type Act, type ActResult, type LngLat, type ModeId, type RawFix } from '../src/index.ts';
 
 const BASE: LngLat = [2.1874, 41.3881];
 /** A match with hand-driven phones. `names[0]` hosts and hunts unless told otherwise. */
@@ -174,5 +174,80 @@ describe('what the owner asked for', () => {
     expect(r.act('a', { k: 'config', mode: 'bomb' })).toMatchObject({ err: 'host' }); expect(r.act('a', { k: 'buy', item: 'scan' })).toMatchObject({ err: 'item' }); expect(r.act('a', { k: 'buy', item: '__proto__' as never })).toMatchObject({ err: 'item' });
     expect(r.act('nobody', { k: 'ready', on: true })).toMatchObject({ err: 'who' }); expect(r.act('a', { k: 'kick', who: 'b' })).toMatchObject({ err: 'host' }); expect(r.act('a', { k: 'end' })).toMatchObject({ err: 'host' });
     expect(r.m.fix('a', { lat: 91, lng: 0, acc: 5, t: r.real }, r.real)).toBe(false); expect(r.act('a', { k: 'nope' } as never)).toMatchObject({ ok: false });
+  });
+});
+
+describe('photos on pings', () => {
+  const setup = (cfg: object = {}, names = ['h', 'a', 'b', 'c']) => far(new Rig('classic', names, { pingCam: 'both', pingSec: 60, pingDynamic: false, ...cfg }));
+  const look = (r: Rig, id: string) => r.m.view(id, r.real)!, of = (r: Rig, id: string, who: string) => look(r, id).pings.find((q) => q.who === who);
+  it('asks only those who agreed, warns them in time and shows the photo to whoever got the ping', () => {
+    const r = setup(); expect(r.act('a', { k: 'pingcam', on: true })).toEqual({ ok: true }); r.act('b', { k: 'pingcam', on: false }); r.start(); r.run(30);
+    expect(look(r, 'a').me.shot).toBe(r.m.s.huntAt); expect(look(r, 'b').me.shot).toBe(0); expect(look(r, 'h').me.shot).toBe(0);
+    r.run(32); const w = look(r, 'a').me.snap!; expect(w).toBeTruthy(); expect(look(r, 'b').me.snap).toBeNull(); expect(of(r, 'h', 'a')).toBeTruthy(); expect(of(r, 'h', 'a')!.cam).toBeUndefined();
+    expect(r.act('a', { k: 'snap', t: w.t, back: 'B1', front: 'F1' })).toEqual({ ok: true });
+    expect(of(r, 'h', 'a')!.cam).toEqual({ back: 'B1', front: 'F1' }); expect(of(r, 'h', 'b')!.cam).toBeUndefined(); expect(JSON.stringify(look(r, 'c'))).not.toContain('B1');
+    const e = r.evs('snapIn'); expect(e).toHaveLength(1); expect(e[0]).toMatchObject({ to: 'hunter', a: 'a', cam: { back: 'B1' } }); expect(r.m.s.snaps).toHaveLength(1);
+    expect(r.act('a', { k: 'snap', t: w.t, back: 'B2' })).toMatchObject({ err: 'late' });
+  });
+  it('sends nothing but what the host asked for, and skipping one is fine', () => {
+    const r = setup({ pingCam: 'back' }); r.act('a', { k: 'pingcam', on: true }); r.hunt(); const w = look(r, 'a').me.snap!;
+    r.act('a', { k: 'snap', t: w.t, back: 'B', front: 'F' }); expect(of(r, 'h', 'a')!.cam).toEqual({ back: 'B' });
+    r.run(61); const next = look(r, 'a').me.snap!; expect(next.t).toBeGreaterThan(w.t); expect(r.act('a', { k: 'snap', t: next.t })).toEqual({ ok: true }); expect(of(r, 'h', 'a')!.cam).toBeUndefined();
+    r.act('a', { k: 'pingcam', on: false }); r.run(61); expect(look(r, 'a').me.snap).toBeNull(); expect(of(r, 'h', 'a')).toBeTruthy();
+  });
+  it('a late photo never lands on a newer ping', () => {
+    const r = setup({ pingSec: 10 }); r.act('a', { k: 'pingcam', on: true }); r.hunt(); const old = look(r, 'a').me.snap!; r.run(12);
+    expect(look(r, 'a').me.snap!.t).toBeGreaterThan(old.t); expect(r.act('a', { k: 'snap', t: old.t, back: 'OLD' })).toMatchObject({ err: 'late' }); expect(JSON.stringify(look(r, 'h'))).not.toContain('OLD');
+  });
+  it('smoke covers the photo and a decoy repeats the last one, after a believable wait', () => {
+    const r = setup({ creditsStart: 500 }); r.act('a', { k: 'pingcam', on: true }); r.hunt(); r.act('a', { k: 'snap', t: look(r, 'a').me.snap!.t, back: 'REAL' });
+    r.act('a', { k: 'buy', item: 'decoy', at: dest(BASE, 0, 100) }); expect(look(r, 'a').me.shot).toBe(0); r.run(60); const at = of(r, 'h', 'a')!;
+    expect(dist(at.at, dest(BASE, 0, 100))).toBeLessThan(1); expect(look(r, 'a').me.snap).toBeNull(); expect(at.cam).toBeUndefined(); expect(JSON.stringify(look(r, 'h').pings)).not.toContain('camAt');
+    r.run(10); expect(of(r, 'h', 'a')!.cam).toEqual({ back: 'REAL' });
+    r.act('a', { k: 'buy', item: 'smoke' }); r.run(55); expect(of(r, 'h', 'a')!.r).toBe(150); expect(look(r, 'a').me.snap).toBeNull(); r.run(12); expect(of(r, 'h', 'a')!.cam).toBeUndefined();
+  });
+  it('anonymous pings stay anonymous', () => {
+    const r = setup({ pingNames: false }); r.act('a', { k: 'pingcam', on: true }); r.hunt(); r.act('a', { k: 'snap', t: look(r, 'a').me.snap!.t, back: 'B' });
+    const q = look(r, 'h').pings.find((x) => x.cam)!; expect(q.who).toBe(''); expect(r.evs('snapIn')[0]).not.toHaveProperty('a');
+  });
+  it('asks again when the host changes the camera, and never in modes without pings', () => {
+    const r = setup({ pingCam: 'back' }); r.act('a', { k: 'pingcam', on: true }); expect(look(r, 'h').players.find((p) => p.id === 'a')!.cam).toBe(true);
+    r.act('h', { k: 'config', cfg: { pingCam: 'both' } }); expect(r.p('a').cam).toBeUndefined(); r.act('a', { k: 'pingcam', on: true }); r.act('h', { k: 'config', cfg: { durationMin: 20 } }); expect(r.p('a').cam).toBe(true);
+    expect(new Rig('hotcold', ['h', 'a'], { pingCam: 'both' }).act('a', { k: 'pingcam', on: true })).toMatchObject({ err: 'off' }); expect(setup({ pingCam: 'off' }).act('a', { k: 'pingcam', on: true })).toMatchObject({ err: 'off' });
+  });
+  it('in Assassins the vague ping of your hunter comes without a photo', () => {
+    const r = far(new Rig('assassin', ['a', 'b', 'c'], { pingCam: 'back', items: false })); for (const n of r.names) r.act(n, { k: 'pingcam', on: true }); r.hunt();
+    for (const n of r.names) r.act(n, { k: 'snap', t: look(r, n).me.snap!.t, back: `P${n}` });
+    for (const n of r.names) { const v = look(r, n), prey = v.me.mode.target!; expect(v.pings.find((q) => q.who === prey)!.cam).toEqual({ back: `P${prey}` }); for (const q of v.pings) if (q.who !== prey) expect(q.cam).toBeUndefined(); }
+  });
+});
+
+describe('X-ray', () => {
+  const start = (cfg: object = {}) => { const r = new Rig('classic', ['h', 'a', 'b', 'c'], { creditsStart: 600, pingFirst: false, pingSec: 3600, heartbeat: false, ...cfg }); r.put('h', 0).put('a', 60).put('b', 95, 60).put('c', -400); return r.hunt(); };
+  const seen = (r: Rig, id: string) => r.m.view(id, r.real)!.players.filter((p) => p.id !== id && p.at).map((p) => p.id);
+  it('is bought once, works many times with a recharge, and starts over in the next match', () => {
+    const r = start(); expect(r.act('h', { k: 'use', item: 'xray' })).toMatchObject({ err: 'item' }); expect(r.act('h', { k: 'buy', item: 'xray' })).toEqual({ ok: true }); expect(r.p('h').credits).toBe(350 + 0); expect(r.m.view('h', r.real)!.me.kit).toEqual(['xray']);
+    expect(seen(r, 'h')).toEqual([]); expect(r.act('h', { k: 'buy', item: 'xray' })).toMatchObject({ err: 'useless' }); expect(r.p('h').credits).toBe(350);
+    expect(r.act('h', { k: 'use', item: 'xray' })).toEqual({ ok: true }); expect(seen(r, 'h')).toEqual(['a']); expect(r.act('h', { k: 'use', item: 'xray' })).toMatchObject({ err: 'wait' });
+    r.run(11); expect(seen(r, 'h')).toEqual([]); r.run(90); expect(r.act('h', { k: 'use', item: 'xray' })).toEqual({ ok: true }); expect(r.p('h').credits).toBeLessThan(400);
+    r.act('h', { k: 'end' }); r.act('h', { k: 'rematch' }); r.hunt(); expect(r.m.view('h', r.real)!.me.kit).toEqual([]); expect(r.act('h', { k: 'use', item: 'xray' })).toMatchObject({ err: 'item' });
+  });
+  it('only its owner sees through walls, and those in view are warned once', () => {
+    const r = start(); r.act('h', { k: 'buy', item: 'xray' }); r.act('h', { k: 'use', item: 'xray' }); expect(r.evs('xrayed').map((e) => e.to)).toEqual([['a']]);
+    r.warp('c', 40).run(3); expect(seen(r, 'h').sort()).toEqual(['a', 'c']); expect(r.evs('xrayed').map((e) => e.to)).toEqual([['a'], ['c']]); expect(seen(r, 'a').includes('h')).toBe(false);
+  });
+  it('hiders can use it too, and Undercover, Ghost, an EMP or a blackout beat it', () => {
+    const r = start(); for (const n of r.names) r.p(n).credits = 900; r.act('a', { k: 'buy', item: 'xray' }); r.act('a', { k: 'use', item: 'xray' }); expect(seen(r, 'a').sort()).toEqual(['b', 'c', 'h']);
+    r.act('h', { k: 'buy', item: 'ghost' }); expect(seen(r, 'a')).not.toContain('h');
+    r.act('h', { k: 'buy', item: 'xray' }); r.act('b', { k: 'buy', item: 'undercover' }); r.warp('b', 20).run(2); r.act('h', { k: 'use', item: 'xray' }); expect(seen(r, 'h')).toEqual(['a']);
+    r.run(105); r.act('a', { k: 'buy', item: 'emp' }); expect(r.act('h', { k: 'use', item: 'xray' })).toMatchObject({ err: 'emp' });
+  });
+});
+
+describe('recording', () => {
+  it('is only possible when the host allows it, and everyone sees who records', () => {
+    const r = far(new Rig('classic', ['h', 'a', 'b'], { povs: true })).hunt(); expect(r.act('a', { k: 'rec', on: true })).toEqual({ ok: true }); expect(r.m.view('h', r.real)!.players.find((p) => p.id === 'a')!.rec).toBe(true); expect(r.evs('rec')).toHaveLength(1);
+    r.act('a', { k: 'rec', on: true }); expect(r.evs('rec')).toHaveLength(1); r.act('a', { k: 'rec', on: false }); expect(r.m.view('h', r.real)!.players.find((p) => p.id === 'a')!.rec).toBeUndefined();
+    expect(far(new Rig('classic', ['h', 'a'])).act('a', { k: 'rec', on: true })).toMatchObject({ err: 'off' });
   });
 });

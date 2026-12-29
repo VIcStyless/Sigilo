@@ -6,8 +6,8 @@ import { LIMITS } from '@sigilo/core';
 import type { Db } from './db.ts';
 import { id, Oops } from './util.ts';
 
-const DAY = 86_400_000;
-export type MediaKind = 'img' | 'voice' | 'walkie' | 'snap' | 'scan';
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+export type MediaKind = 'img' | 'voice' | 'walkie' | 'snap' | 'scan' | 'pov';
 /** The content decides the type, never the name or the header. */
 export function sniff(b: Buffer): string | null {
   const s = (o: number, t: string): boolean => b.length > o + t.length && b.toString('latin1', o, o + t.length) === t;
@@ -22,18 +22,26 @@ export function sniff(b: Buffer): string | null {
   return null;
 }
 const rule: Record<MediaKind, { mime: RegExp; max: number; keep: number }> = {
-  img: { mime: /^image\//, max: LIMITS.media, keep: 180 * DAY }, snap: { mime: /^image\//, max: 900_000, keep: 2 * DAY }, voice: { mime: /^audio\//, max: LIMITS.media, keep: 180 * DAY }, walkie: { mime: /^audio\//, max: 600_000, keep: 2 * DAY }, scan: { mime: /sigilo-scan$/, max: LIMITS.scan, keep: Infinity },
+  img: { mime: /^image\//, max: LIMITS.media, keep: 180 * DAY }, snap: { mime: /^image\//, max: 900_000, keep: 7 * DAY }, pov: { mime: /^video\//, max: LIMITS.pov, keep: 7 * DAY }, voice: { mime: /^audio\//, max: LIMITS.media, keep: 180 * DAY }, walkie: { mime: /^audio\//, max: 600_000, keep: 2 * DAY }, scan: { mime: /sigilo-scan$/, max: LIMITS.scan, keep: Infinity },
 };
 export class Media {
-  readonly dir: string; private db: Db;
-  constructor(db: Db, data: string) { this.db = db; this.dir = join(data, 'media'); mkdirSync(this.dir, { recursive: true }); }
+  readonly dir: string; private db: Db; private max: number;
+  constructor(db: Db, data: string, max = Infinity) { this.db = db; this.max = max; this.dir = join(data, 'media'); mkdirSync(this.dir, { recursive: true }); }
   file(mid: string): string { return join(this.dir, mid.slice(0, 2), mid); }
   async save(user: string, kind: MediaKind, body: Buffer): Promise<{ id: string; mime: string }> {
-    const r = rule[kind], mime = body.length > 12 ? sniff(body) : null; if (!r || !mime || !r.mime.test(mime)) throw new Oops(415, 'media'); if (body.length > r.max) throw new Oops(413, 'big');
-    const used = this.db.get<{ n: number }>('select coalesce(sum(size),0) n from media where user=?', user)!.n; if (used + body.length > 80_000_000) throw new Oops(507, 'quota');
+    const r = rule[kind], seen = body.length > 12 ? sniff(body) : null, mime = kind === 'pov' ? seen?.replace(/^audio\/(?=mp4|webm)/, 'video/') : seen; if (!r || !mime || !r.mime.test(mime)) throw new Oops(415, 'media'); if (body.length > r.max) throw new Oops(413, 'big');
+    // What a match records has its own limits and leaves by itself; the rest counts for each person.
+    if (kind === 'pov' || kind === 'snap') await this.fit(body.length);
+    else if (this.db.get<{ n: number }>("select coalesce(sum(size),0) n from media where user=? and kind not in ('pov','snap')", user)!.n + body.length > 80_000_000) throw new Oops(507, 'quota');
     const mid = id(22); mkdirSync(join(this.dir, mid.slice(0, 2)), { recursive: true }); await writeFile(this.file(mid), body);
     // Walkie-talkie clips are born old, so the regular clean-up removes them in two days.
     this.db.run('insert into media values(?,?,?,?,?,?)', mid, user, kind === 'walkie' ? 'voice' : kind, mime, body.length, Date.now() - (kind === 'walkie' ? 178 * DAY : 0)); return { id: mid, mime };
+  }
+  /** Makes room for one more: the oldest leave first, but never those of a match that may still be running. */
+  private async fit(size: number): Promise<void> {
+    let over = this.db.get<{ n: number }>("select coalesce(sum(size),0) n from media where kind in ('pov','snap')")!.n + size - this.max; if (over <= 0) return; const out: string[] = [];
+    for (const m of this.db.all<{ id: string; size: number }>("select id,size from media where kind in ('pov','snap') and t<? order by t limit 2000", Date.now() - 3 * HOUR)) { if (over <= 0) break; out.push(m.id); over -= m.size; }
+    await this.drop(out); if (over > 0) throw new Oops(507, 'full');
   }
   async drop(ids: string[]): Promise<void> { for (const m of ids) { this.db.run('delete from media where id=?', m); await rm(this.file(m), { force: true }); } }
   async sweep(now = Date.now()): Promise<number> {

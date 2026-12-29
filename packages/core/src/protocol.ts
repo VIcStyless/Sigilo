@@ -3,7 +3,7 @@ import type { RawFix } from './gps.ts';
 import type { Lang, ModeId } from './ids.ts';
 import type { Look } from './cosmetics.ts';
 import type { Achievement, Lifetime } from './progress.ts';
-import type { Act, ActResult, Ev, PubPlayer, View } from './state.ts';
+import type { Act, ActResult, Ev, PubPlayer, Shots, View } from './state.ts';
 
 /** Bumped when an old app can no longer talk to the server. */
 export const PROTOCOL = 1;
@@ -74,9 +74,13 @@ export const BIN = { cam: 1 } as const;
 
 /* ---------- native tracker: works with the app closed ---------- */
 export interface TrackReply { on: boolean; every: number; ping?: number; note?: string }
-export interface ReplayData { id: string; code: string; mode: ModeId; at: number; from: number; to: number; area: View['area']; zone: { at: number; shape: View['area'] }[]; result: View['result']; people: { id: string; name: string; look: Look; team: string }[]; tracks: Record<string, number[]>; evs: Ev[]; c: LngLat }
+export interface ReplayData { id: string; code: string; mode: ModeId; at: number; from: number; to: number; area: View['area']; zone: { at: number; shape: View['area'] }[]; result: View['result']; people: { id: string; name: string; look: Look; team: string }[]; tracks: Record<string, number[]>; evs: Ev[]; c: LngLat;
+  /** only for those who played: photos of the pings and recordings, in match time */
+  snaps?: { t: number; who: string; cam: Shots }[]; povs?: Pov[] }
+/** A piece of somebody's recording. Every piece plays on its own. */
+export interface Pov { id: string; who: string; t: number; dur: number; side: 'back' | 'front'; snd: boolean }
 
 /* ---------- limits shared by both ends ---------- */
-export const LIMITS = { name: 24, bio: 160, text: 2000, say: 240, group: 64, media: 2_500_000, voice: 120, scan: 4_000_000, opts: 10, bug: 4000, minAge: 14 } as const;
+export const LIMITS = { name: 24, bio: 160, text: 2000, say: 240, group: 64, media: 2_500_000, voice: 120, scan: 4_000_000, pov: 4_000_000, povMine: 150_000_000, povMatch: 600_000_000, opts: 10, bug: 4000, minAge: 14 } as const;
 export const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,22}[\p{L}\p{N}.]$/u;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;

@@ -52,6 +52,7 @@ export class Bots {
     if (me.status === 'out' || me.team === 'spectator') { b.goal = null; if (me.ecto > 60 && rand(r) < 0.1) this.act(id, { k: 'haunt', x: pick(r, ['gift', 'echo'] as const)!, at: this.wander(v) }, real); return; }
     const enemy = (p: PubPlayer): boolean => p.id !== id && p.status === 'active' && p.team !== 'spectator' && (me.team === 'solo' || p.team !== me.team);
     const seen = v.players.filter((p) => enemy(p) && p.at), prey = seen.length ? seen : v.pings.filter((q) => q.who !== id), obj = (k: string): LngLat | null => near(v.objs.filter((o) => o.k === k));
+    if (me.kit.includes('xray') && !me.cds.xray && !prey.some((q) => q.at && dist(q.at, b.at) < 90) && rand(r) < 0.1) this.act(id, { k: 'use', item: 'xray' }, real);
     if (v.phase === 'playing' && real > b.buy) { b.buy = real + 15_000 + rand(r) * 40_000; this.shop(id, b, v, real); }
     if (v.phase === 'playing' && rand(r) < 0.04 && me.credits > 30) { const t = pick(r, v.players.filter((p) => p.id !== id)); if (t) this.act(id, { k: 'give', to: t.id, n: 5 }, real); }
     if (v.phase === 'hiding') { b.speed = 1.6 + rand(r) * 1.6; b.goal = me.team === 'hunter' ? null : (b.goal ?? this.wander(v)); return; }
@@ -99,7 +100,7 @@ export class Bots {
   }
 
   private shop(id: string, b: Brain, v: View, real: number): void {
-    const p = this.m.p(id)!, can = ITEM_IDS.filter((i) => this.m.allowed(p, i) && (p.bag.includes(i) || this.m.price(i) <= p.credits)), i = pick(this.r, can); if (!i) return;
+    const me = v.me, p = this.m.p(id)!, can = ITEM_IDS.filter((i) => this.m.allowed(p, i) && !me.kit.includes(i) && (p.bag.includes(i) || this.m.price(i) <= p.credits)), i = pick(this.r, can); if (!i) return;
     const mate = pick(this.r, v.players.filter((q) => q.id !== id && q.team === v.me.team && q.status === 'active'));
     this.act(id, { k: 'buy', item: i, ...(ITEMS[i].need === 'point' && { at: v.pings[0]?.at ?? dest(b.at, rand(this.r) * 360, 40) }), ...(mate && { who: mate.id }) }, real);
   }

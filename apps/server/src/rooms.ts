@@ -63,7 +63,8 @@ export class Rooms {
     const now = Date.now(), m = r.m; let res: ActResult;
     if (a.k === 'start') res = this.start(r, uid, now, cid);
     else {
-      if (a.k === 'photo' || (a.k === 'tag' && a.photo)) { const media = a.k === 'photo' ? a.media : a.photo!; if (!this.db.get('select 1 from media where id=? and user=?', media, uid)) return { ok: false, err: 'item' }; }
+      const sent = a.k === 'photo' ? [a.media] : a.k === 'tag' ? [a.photo] : a.k === 'snap' ? [a.back, a.front] : [];
+      for (const x of sent) if (x && !this.db.get("select 1 from media where id=? and user=? and kind='snap'", x, uid)) return { ok: false, err: 'item' };
       res = m.act(uid, a, now, cid);
       if (res.ok && a.k === 'kick') { this.of.delete(a.who); for (const c of this.hub.conns.get(a.who) ?? []) if (c.room === m.s.id) { c.room = null; c.sent.clear(); c.send({ k: 'gone', why: 'kicked' }); } }
       if (res.ok && a.k === 'rematch') { r.evs = []; r.zones = []; r.story = null; for (const [u, rid] of this.of) if (rid === m.s.id && !m.p(u)) this.of.delete(u); }
@@ -77,7 +78,7 @@ export class Rooms {
     for (const p of held) p.wallet = Math.min(cap, this.users.find(p.id)?.cores ?? 0);
     const res = m.act(uid, { k: 'start' }, now, cid);
     if (!res.ok) { for (const p of held) p.wallet = 0; return res; }
-    r.evs = []; r.zones = []; r.settled = 0; r.story = null;
+    r.evs = []; r.zones = []; r.settled = 0; r.story = null; if (m.cfg.povs) this.db.put(`pov:${r.ref}`, '1');
     for (const p of held) if (p.wallet && !this.users.spend(p.id, p.wallet, 'escrow', r.ref)) { p.credits = Math.max(0, p.credits - p.wallet); p.wallet = 0; }
     for (const p of m.list((q) => !q.bot)) this.hub.announce(p.id);
     return res;
@@ -195,7 +196,7 @@ export class Rooms {
     const m = r.m, s = m.s, res = s.result; r.settled = s.round; if (!res) return;
     const now = Date.now(), humans = m.list((p) => !p.bot && p.team !== 'spectator'), n = humans.length;
     const at: LngLat = center(s.area), people = m.list((p) => p.team !== 'spectator').map((p) => ({ id: p.id, name: p.name, look: p.look as ReplayData['people'][number]['look'], team: p.team }));
-    const data: ReplayData = { id: r.ref, code: s.code, mode: s.mode, at: now, from: s.started, to: s.ended, area: s.area, zone: r.zones, result: res, people, tracks: Object.fromEntries(m.tracks), evs: r.evs.map((e) => ({ ...e, to: 'all' })), c: at };
+    const data: ReplayData = { id: r.ref, code: s.code, mode: s.mode, at: now, from: s.started, to: s.ended, area: s.area, zone: r.zones, result: res, people, tracks: Object.fromEntries(m.tracks), evs: r.evs.map(({ cam: _cam, ...e }) => ({ ...e, to: 'all' })), c: at, ...(s.snaps?.length && { snaps: s.snaps }) };
     // Practice keeps its replay too: it is how most people see one for the first time.
     if (!r.practice || res.secs >= 30) {
       this.db.run('insert or ignore into history values(?,?,?,?,?,?,?,?,?,?,null)', r.ref, s.code, s.name, s.mode, now, res.secs, n, JSON.stringify(res), JSON.stringify(people), gzipSync(JSON.stringify(data)));

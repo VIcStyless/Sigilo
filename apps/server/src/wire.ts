@@ -16,6 +16,7 @@ export const act = z.discriminatedUnion('k', [
   k('start'), k('rematch'), k('kick', { who: id }), k('referee', { on: z.boolean() }), k('host', { who: id }), k('pause'), k('resume'), k('extend', { min: n }), k('end'), k('calibrate'), k('meet', { at: point }),
   k('tag', { how: z.enum([...TAG_METHODS, 'auto']), target: id.optional(), pin: txt(8).optional(), qr: txt(16).optional(), photo: id.optional() }), k('claim', { id, ok: z.boolean() }), k('judge', { id, ok: z.boolean() }),
   k('bribe', { id, n }), k('bribeOk', { id, ok: z.boolean() }), k('bump', { t: n }), k('buy', { item: z.enum(ITEM_IDS), at: point.optional(), who: id.optional() }), k('give', { to: id, n }), k('beacon', { at: point, x: txt(12) }),
+  k('use', { item: z.enum(ITEM_IDS) }), k('pingcam', { on: z.boolean() }), k('snap', { t: n, back: id.optional(), front: id.optional() }), k('rec', { on: z.boolean() }),
   k('sos'), k('sosEnd'), k('haunt', { x: z.enum(['chill', 'gift', 'echo']), who: id.optional(), at: point.optional() }), k('photo', { media: id }), k('noise', { lvl: n }), k('moved'), k('flag'), k('vote', { who: id }), k('accuse', { who: id }), k('report'),
 ]);
 const parse = z.discriminatedUnion('k', [

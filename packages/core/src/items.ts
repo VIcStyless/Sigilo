@@ -11,6 +11,8 @@ export interface ItemDef {
   need?: 'point' | 'mate';
   /** usable while the others are still hiding */
   early?: boolean;
+  /** bought once and kept until the match ends; `cd` runs between uses instead */
+  keep?: boolean;
   /** makes no sense in these modes */
   not?: readonly ModeId[];
   name: L10n; desc: L10n;
@@ -48,6 +50,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 
   airdrop: { side: 'any', cost: 120, cd: 300, need: 'point', name: t('Pedir suministros', 'Call supplies'), desc: t('Cae una caja donde digas. Todos la verán.', 'A crate lands where you say. Everyone will see it.') },
   magnet: { side: 'any', cost: 50, cd: 120, dur: 120, r: 45, name: t('Imán', 'Magnet'), desc: t('Durante 2 minutos recoges monedas a 45 m.', 'For 2 minutes you collect coins from 45 m away.') },
+  xray: { side: 'any', cost: 250, cd: 90, dur: 10, r: 100, keep: true, not: ['meteor', 'mystery', 'bomb', 'summit', 'operator'], name: t('Rayos X', 'X-ray'), desc: t('Desbloquea la visión de rayos X hasta que acabe la partida. Cada uso dura 10 segundos: los edificios se vuelven transparentes y ves a los rivales a menos de 100 m, con su altura. Ellos reciben un aviso. Se recarga en 90 segundos.', 'Unlocks X-ray vision until the match ends. Each use lasts 10 seconds: buildings turn see-through and you see rivals within 100 m, with their height. They get a warning. It recharges in 90 seconds.') },
   boost: { side: 'any', cost: 90, cd: 240, dur: 300, name: t('Inversión', 'Investment'), desc: t('Durante 5 minutos ganas el doble de créditos por minuto y por misión.', 'For 5 minutes you earn double credits per minute and per mission.') },
 };
 
