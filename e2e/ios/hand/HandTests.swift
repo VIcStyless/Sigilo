@@ -35,12 +35,23 @@ final class HandTests: XCTestCase {
         return nil
     }
 
+    private func covered(_ e: XCUIElement) -> Bool {
+        let keys = app.keyboards.firstMatch; guard keys.exists else { return false }
+        // The bar with suggestions is above the keys and does not belong to them.
+        let bar = app.otherElements["Predicciones de escritura"].firstMatch, top = bar.exists ? min(bar.frame.minY, keys.frame.minY) : keys.frame.minY
+        return e.frame.minY < keys.frame.maxY && e.frame.maxY > top + 1
+    }
+
     private func run(_ c: [String: String]) -> String? {
         let x = c["x"] ?? "", wait = Double(c["wait"] ?? "") ?? 10
         switch c["do"] {
         case "front": app.activate(); return "front"
         // Everything is read before touching: what is touched may leave the screen, and asking about it then ends the test.
-        case "tap": guard let e = find(app, x, wait) else { return nil }; let name = e.label; e.tap(); return name
+        case "tap":
+            guard let e = find(app, x, wait) else { return nil }
+            // The keyboard takes the touch of whatever it covers, and nobody would touch what cannot be seen.
+            let name = e.label, end = Date().addingTimeInterval(3); while covered(e) { if Date() > end { return nil }; Thread.sleep(forTimeInterval: 0.2) }
+            e.tap(); return name
         case "see": return find(app, x, wait)?.label
         case "type":
             guard let e = box(x, wait) else { return nil }

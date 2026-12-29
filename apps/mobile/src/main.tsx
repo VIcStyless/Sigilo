@@ -20,8 +20,11 @@ if (import.meta.env.DEV) (window as unknown as { __app: object }).__app = { S: u
 addEventListener('pointerdown', unlock, { once: true, capture: true });
 document.addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement).closest('input,textarea,.sel')) e.preventDefault(); });
 void loadAt().finally(() => { createRoot(document.getElementById('root')!).render(<Safe><App /></Safe>); watchLinks(); void start().finally(ready); });
+// The field being written stays in sight and, when it is the last one of a form, so does the button that comes next.
+const reveal = (): void => { const a = document.activeElement, f = a?.closest('form'); if (f && [...f.querySelectorAll('input')].at(-1) === a) f.querySelector('[type=submit]')?.scrollIntoView({ block: 'nearest' }); ((f && a?.closest('label')) ?? a)?.scrollIntoView({ block: 'nearest' }); };
+const filling = (): boolean => !!document.activeElement?.matches('form input'); addEventListener('resize', () => { if (filling()) reveal(); }); document.addEventListener('focusin', () => { if (filling()) setTimeout(() => { if (filling()) reveal(); }, 50); });
 // An iPhone leaves the page as tall as it was when the keyboard opens, and what you are writing ends up behind it. Giving the page only the free height keeps the header and the text box in sight.
-const keys = (h: number): void => { const e = document.documentElement; h = Math.max(0, Math.round(h)); e.style.setProperty('--kb', `${h}px`); e.classList.toggle('typing', h > 80); scrollTo(0, 0); if (h) document.activeElement?.scrollIntoView({ block: 'nearest' }); };
+const keys = (h: number): void => { const e = document.documentElement; h = Math.max(0, Math.round(h)); e.style.setProperty('--kb', `${h}px`); e.classList.toggle('typing', h > 80); scrollTo(0, 0); if (h) reveal(); };
 const vv = window.visualViewport; if (platform === 'ios') { void Keyboard.addListener('keyboardWillShow', (k) => keys(k.keyboardHeight)); void Keyboard.addListener('keyboardWillHide', () => keys(0)); }
 else if (!isNative && vv && /iPhone|iPad/.test(navigator.userAgent)) vv.addEventListener('resize', () => keys(innerHeight - vv.height));
 // Opens the app with no connection. The phone apps carry their own files, so they do not need it.
