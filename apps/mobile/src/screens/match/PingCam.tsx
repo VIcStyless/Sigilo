@@ -1,5 +1,5 @@
 import { Camera, CameraSlash, CheckCircle, CircleNotch } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { appliesTo, type Shots, type View } from '@sigilo/core';
 import { useTick } from '../../game/hooks.ts';
 import { colorOf } from '../../game/world.ts';
@@ -40,9 +40,11 @@ export async function answerCam(v: View): Promise<void> {
 /* ---------- taking it ---------- */
 interface Plan { t: number; fire: number }
 interface Done { urls: string[]; state: 'send' | 'ok' | 'bad' }
+/** The last ping already dealt with. It outlives the screen: a ping that went out in pocket mode does not ask for its photo when you take the phone out. */
+const over = { current: 0 };
 /** Warns, shows what is about to be sent and always lets you say no. A photo never goes out without this. */
 export function PingCam({ v }: { v: View }): ReactNode {
-  const w = wanted(v), now = useTick(150), clock = performance.now(), [plan, setPlan] = useState<Plan | null>(null), [done, setDone] = useState<Done | null>(null), [busy, setBusy] = useState(false), over = useRef(0), pocket = useStore((s) => s.pocket), snap = v.me.snap, shot = v.me.shot, sides = w ? SIDES[w] : [], same = (a: number, b: number): boolean => Math.abs(a - b) < 4000;
+  const w = wanted(v), now = useTick(150), clock = performance.now(), [plan, setPlan] = useState<Plan | null>(null), [done, setDone] = useState<Done | null>(null), [busy, setBusy] = useState(false), pocket = useStore((s) => s.pocket), snap = v.me.snap, shot = v.me.shot, sides = w ? SIDES[w] : [], same = (a: number, b: number): boolean => Math.abs(a - b) < 4000;
   // While the other camera is recording, this one only opens for the photo: a preview would cost six seconds of film.
   const film = usePov((s) => !!s.rec && s.rec.side !== sides[0]), { ref, live, err } = useCamera(sides[0] ?? 'environment', { on: !film && (!!plan || (busy && !done)), w: 1280, h: 960 }), left = plan ? plan.fire - clock : 0;
   useEffect(() => {

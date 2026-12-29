@@ -10,7 +10,7 @@ import { dest, dist, type LngLat } from '../../packages/core/src/index.ts';
 import { BASE, Phone } from '../../apps/server/test/kit.ts';
 import { done, ok, road, sleep } from '../android/droid.ts';
 
-const [, , OUT = '.', APP = '', HAND = ''] = process.argv, ID = process.env.UDID ?? 'booted', PKG = 'io.github.vicstyless.sigilo', API = 'http://127.0.0.1:8787', t0 = Date.now(), step = (x: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${x}`);
+const [, , OUT = '.', APP = '', HAND = ''] = process.argv, ID = process.env.UDID ?? 'booted', PKG = 'io.github.vicstyless.sigilo', API = 'http://127.0.0.1:8786', t0 = Date.now(), step = (x: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${x}`);
 mkdirSync(OUT, { recursive: true }); const run = promisify(execFile), sim = async (...a: string[]): Promise<string> => (await run('xcrun', ['simctl', ...a], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000 })).stdout, shot = (n: string): Promise<string> => sim('io', ID, 'screenshot', join(OUT, `${n}.png`));
 
 setTimeout(() => { console.log('FAIL  it takes too long'); process.exit(1); }, 14 * 60_000).unref();
@@ -40,6 +40,8 @@ try {
 
   step('link'); await sim('openurl', ID, `${PKG}://j/${code}`); await hand('alert', 'Open|Abrir', { wait: '4' }); await h.until(() => h.v!.players.length === 3, 20_000); ok(true, 'a link opens the app in the match');
   const me = () => h.v!.players.find((x) => x.name === 'Manzana')!, gap = (): number => (me().at ? Math.round(dist(me().at!, at())) : 9999);
+  /** Waits for something that has to end up happening, on a machine that may be slow. */
+  const soon = async (f: () => boolean, s = 60): Promise<boolean> => { for (const t = Date.now(); Date.now() - t < s * 1000; await sleep(300)) if (f()) return true; return false; }, well = (): boolean => gap() < 25 && me().q === 'good' && me().online;
   ok(await hand('see', 'Sigilo necesita tu ubicación') != null, 'explains itself before the system asks'); await shot('3-why'); await tap('Continuar'); await sleep(1200); await shot('4-system'); ok(await hand('alert', 'Allow While Using App|Permitir al usarse la app|Permitir mientras se usa la app') != null, 'the system asks'); await sleep(4000);
   if (await hand('tap', 'Permitir', { wait: '6' }) != null) ok(await hand('alert', 'Allow|Permitir') != null, 'and asks for notifications'); await sleep(1500); await shot('5-lobby');
 
@@ -50,12 +52,12 @@ try {
 
   step('locked'); ok(await hand('side') != null, 'side button'); await sleep(1500); await shot('8-locked'); await sleep(40_000); ok(gap() < 25 && me().q === 'good', 'in a pocket too', { gap: gap(), q: me().q });
 
-  step('no coverage'); net.on = false; const was = me().at!, start = at(); await sleep(33_000); console.log('  meanwhile', { gap: gap(), q: me().q }); ok(dist(was, me().at ?? was) < 12, 'nothing gets through'); net.on = true; await sleep(10_000); ok(gap() < 25 && me().q === 'good', 'catches up when coverage returns', { gap: gap(), q: me().q, walked: Math.round(dist(start, at())) });
+  step('no coverage'); net.on = false; const was = me().at!, start = at(); await sleep(33_000); console.log('  meanwhile', { gap: gap(), q: me().q }); ok(dist(was, me().at ?? was) < 12, 'nothing gets through'); net.on = true; ok(await soon(well, 30), 'catches up when coverage returns', { gap: gap(), q: me().q, walked: Math.round(dist(start, at())) });
 
-  step('back in'); await hand('side'); await sleep(800); await hand('home'); await hand('front'); await sleep(6000); await shot('9-back'); ok(gap() < 25, 'the match is on screen again', { gap: gap() });
+  step('back in'); await hand('side'); await sleep(800); await hand('home'); await hand('front'); ok(await hand('see', 'Me han pillado', { wait: '40' }) != null && await soon(well), 'the match is on screen again', { gap: gap() }); await shot('9-back');
 
-  step('closed by the player'); await sim('terminate', ID, PKG); await sleep(14_000); console.log('  meanwhile', { gap: gap(), q: me().q, online: me().online }); await open(); await sleep(9000); ok(gap() < 25 && me().q === 'good' && me().team === 'hider', 'opening it again is enough to go on', { gap: gap(), q: me().q, team: me().team }); await shot('10-again');
+  step('closed by the player'); await sim('terminate', ID, PKG); await sleep(14_000); console.log('  meanwhile', { gap: gap(), q: me().q, online: me().online }); await open(); ok(await hand('see', 'Me han pillado', { wait: '60' }) != null && await soon(well) && me().team === 'hider', 'opening it again is enough to go on', { gap: gap(), q: me().q, team: me().team }); await shot('10-again');
 
-  step('end'); await hand('home'); await sleep(1500); await h.act({ k: 'end' }); await sleep(9000); await shot('11-over'); await hand('front'); await sleep(3000); await shot('12-result'); clearInterval(near); h.bye(); c.bye();
+  step('end'); await hand('home'); await sleep(1500); await h.act({ k: 'end' }); await sleep(9000); await shot('11-over'); await hand('front'); ok(await hand('see', 'Ver la repetición', { wait: '40' }) != null, 'the result is waiting'); await shot('12-result'); clearInterval(near); h.bye(); c.bye();
 } catch (e) { ok(false, e instanceof Error ? e.message : String(e)); await shot('failed').catch(() => ''); writeFileSync(join(OUT, 'failed.txt'), await hand('all').catch(() => null) ?? ''); console.log(said.slice(-1500)); } finally { await hand('end').catch(() => null); finger.kill(); }
 done();

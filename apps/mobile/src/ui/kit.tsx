@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleNotch, X, type Icon as IconType } from '@phosphor-icons/react';
+import { ArrowLeft, CircleNotch, type Icon as IconType, User, X } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -49,7 +49,7 @@ export const Busy = (): ReactNode => <div className="empty"><CircleNotch classNa
 /** Head shot of somebody's character with their frame. */
 export function Face({ look, size = 44, on, name }: { look: unknown; size?: number; on?: Presence; name?: string }): ReactNode {
   const [src, setSrc] = useState(() => portraitNow(look)), key = JSON.stringify(look); useEffect(() => { let live = true; const q = portraitNow(look); if (q) setSrc(q); else void portrait(look).then((u) => { if (live) setSrc(u); }); return () => { live = false; }; }, [key]);
-  const f = (look as { frame?: string } | null)?.frame ?? 'line'; return <span className={`face f-${f}`} style={{ width: size, height: size }}>{src && <img src={src} alt={name ?? ''} draggable={false} />}{on && on !== 'off' && <span className={`st ${on}`} title={on === 'play' ? L('Jugando', 'Playing') : L('En línea', 'Online')} />}</span>;
+  const f = (look as { frame?: string } | null)?.frame ?? 'line'; return <span className={`face f-${f}`} style={{ width: size, height: size }}>{src ? <img src={src} alt={name ?? ''} draggable={false} /> : src === '' && <User size={size * 0.72} weight="fill" color="var(--mute)" />}{on && on !== 'off' && <span className={`st ${on}`} title={on === 'play' ? L('Jugando', 'Playing') : L('En línea', 'Online')} />}</span>;
 }
 const SIG = (id: string): string => {
   // A mirrored mark on a 5x5 grid: every group gets its own, and it always looks like a badge.

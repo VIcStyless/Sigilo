@@ -14,6 +14,10 @@ export function usePad(ref: RefObject<HTMLElement | null>, top = 60, deps: unkno
     f(); const o = new ResizeObserver(f); o.observe(el); addEventListener('resize', f); return () => { o.disconnect(); removeEventListener('resize', f); };
   }, deps);
 }
+/** Says how far down the header reaches, for all that hangs below it: a warning or a weak signal make it taller. */
+export function roof(el: HTMLElement | null): (() => void) | undefined {
+  if (!el) return undefined; const s = document.documentElement.style, f = (): void => s.setProperty('--roof', `${Math.round(el.getBoundingClientRect().bottom)}px`), o = new ResizeObserver(f); f(); o.observe(el); return () => { o.disconnect(); s.removeProperty('--roof'); };
+}
 export const useFollow = (): boolean => { const [on, set] = useState(() => stage()?.follow ?? false); useEffect(() => { withStage((s) => { set(s.follow); s.onFollow = set; }); return () => withStage((s) => { s.onFollow = () => {}; }); }, []); return on; };
 /** Free by default. Pressing it goes to you and stays with you; pressing again also turns with you. */
 export function FollowBtn(): ReactNode {

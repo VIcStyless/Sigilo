@@ -10,7 +10,7 @@ import { act, send } from '../../lib/net.ts';
 import { matchNow, setView, toast, useStore } from '../../lib/store.ts';
 import { stage, withStage } from '../../map/host.ts';
 import { Btn, Chip, Credits, IB } from '../../ui/kit.tsx';
-import { FollowBtn, LayersBtn, Side, useGps, usePad } from '../../ui/MapBits.tsx';
+import { FollowBtn, LayersBtn, roof, Side, useGps, usePad } from '../../ui/MapBits.tsx';
 import { doAct, why } from './act.ts';
 import { Blind, Claims, CoinPops, OutBanner, PhotoAsk, Pocket, RedLight, Stopped } from './Overlays.tsx';
 import { PingCam, ShotCards, ShotsScreen } from './PingCam.tsx';
@@ -33,9 +33,9 @@ export function Hud({ v }: { v: View }): ReactNode {
   // A player's own tag effect, where it happened.
   const feed = useStore((s) => s.feed), last = useRef(0); useEffect(() => { const e = feed.at(-1); if (!e || e.id === last.current) return; last.current = e.id; if (e.who && e.at) { const p = v.players.find((q) => q.id === e.who); withStage((s) => s.burst((p?.look as { catch?: string } | undefined)?.catch ?? 'shock', undefined, e.at!)); } }, [feed]);
   const tag = async (): Promise<void> => { if (!v.cfg.tagMethods.includes('near')) { setOpen('tag'); return; } const near = targets(v)[0], r = await act({ k: 'tag', how: 'near', ...(near && near.d <= v.cfg.tagRadius && { target: near.p.id }) }); if (!r.ok) { buzz('light'); if (r.err === 'wait' || r.err === 'locked' || r.err === 'paused' || r.err === 'immune') toast(why(r), 'warn'); else { setNote(why(r)); setOpen('tag'); } } };
-  if (pocket) return <><Pocket v={v} /><Claims v={v} /><Stopped v={v} /></>;
+  if (pocket) return <><Pocket v={v} /><PingCam v={v} /><Claims v={v} /><Stopped v={v} /></>;
   const place = async (): Promise<void> => { if (!aim || !spot) return; if (await doAct({ k: 'buy', item: aim, at: spot })) setAim(null); };
-  return <div className="ui hud"><Top v={v} onMore={() => setOpen('more')} onChat={() => setOpen('chat')} unread={said.length - heard} /><OutBanner v={v} /><Danger level={me.danger} /><XrayView v={v} />
+  return <div className="ui hud"><div className="roof" ref={roof}><Top v={v} onMore={() => setOpen('more')} onChat={() => setOpen('chat')} unread={said.length - heard} /><OutBanner v={v} /></div><Danger level={me.danger} /><XrayView v={v} />
     {!aim && !open && <Side><FollowBtn /><LayersBtn /><IB tile icon={CubeFocus} label={L('Mirar con la cámara', 'Look through the camera')} onClick={() => setAr(true)} /><IB tile icon={DeviceMobileSlash} label={L('Modo bolsillo', 'Pocket mode')} onClick={() => setView({ pocket: true })} /><XrayBtn v={v} /><RecBtn v={v} /></Side>}
     {!open && !aim && <ShotCards v={v} onOpen={(k) => { setPic(k); setOpen('shots'); }} />}<PingCam v={v} /><Blind v={v} /><RedLight v={v} /><Claims v={v} />
     <div className="dock" ref={dock}>{aim ? <Aim item={aim} bad={bad} onNo={() => setAim(null)} onYes={place} /> : mark ? <Beacons at={mark} onDone={() => setMark(null)} /> : <><CoinPops /><Status v={v} onCard={() => setOpen('card')} /><Heat v={v} /><ModeLine v={v} /><MissionLine v={v} /><Effects v={v} />{ghost && v.cfg.ghosts ? <Haunt v={v} onChill={() => setOpen('chill')} /> : me.team === 'spectator' || ghost ? <Watch v={v} /> : <Main v={v} onTag={tag} open={setOpen} />}</>}</div>

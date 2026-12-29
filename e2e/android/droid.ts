@@ -11,7 +11,11 @@ export const PKG = process.env.PKG ?? 'io.github.vicstyless.sigilo.debug', MAIN 
 const run = promisify(execFile);
 /** Without a graphics card (CPU=1) everything on screen takes longer. */
 export const slow = process.env.CPU ? 5 : 1;
-export const adb = async (...a: string[]): Promise<string> => (await run('adb', a, { encoding: 'utf8', maxBuffer: 1 << 27 })).stdout;
+/** On a busy machine the emulator drops its own connection now and then. That says nothing about the app, so it waits for the phone and asks again. */
+export async function adb(...a: string[]): Promise<string> {
+  for (let i = 0; ; i++) try { return (await run('adb', a, { encoding: 'utf8', maxBuffer: 1 << 27, timeout: 60_000 * slow })).stdout; }
+  catch (e) { const x = String((e as { stderr?: string }).stderr); if (i > 8 || !/device offline|no devices\/emulators|device '[^']*' not found|error: closed|protocol fault/.test(x)) throw e; console.log(`  the phone does not answer: ${x.trim().split('\n').pop()}`); await run('adb', ['reconnect', 'offline'], { timeout: 20_000 }).catch(() => {}); await sleep(8000); }
+}
 export const sh = async (c: string): Promise<string> => { try { return (await adb('shell', c)).trim(); } catch (e) { return String((e as { stdout?: string }).stdout ?? ''); } };
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export const shot = async (file: string): Promise<void> => { await run('sh', ['-c', `adb exec-out screencap -p > '${file}'`]); };
