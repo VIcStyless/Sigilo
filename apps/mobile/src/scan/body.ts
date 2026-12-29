@@ -98,6 +98,8 @@ export function buildBody(turn: Turn, tell: (k: number) => void = () => {}): { s
     const p: V3 = [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!]; let x = 0, y = 0, z = 0, t = 0, a = -1, b = -1, wa = 0, wb = 0; for (let k = 0; k < Bn; k++) { const w = wt[i * Bn + k]!; if (w < 0.004) continue; const q = k === H ? head(p) : go[k]!(p); x += q[0] * w; y += q[1] * w; z += q[2] * w; t += w; if (w > wa) { b = a; wb = wa; a = k; wa = w; } else if (w > wb) { b = k; wb = w; } }
     out[i * 3] = x / t; out[i * 3 + 1] = Math.max(0, y / t); out[i * 3 + 2] = z / t; const id = (k: number): number => (k === H ? BONE.head : limbs[Math.max(0, k)]!.bone); si[i * 2] = id(a); si[i * 2 + 1] = b < 0 ? id(a) : id(b); sw[i] = b < 0 ? 0 : Math.round((255 * wb) / (wa + wb));
   }
+  // Whatever the outline lost under the shoes, the character still has to stand on the floor.
+  for (const s of [BONE.shinL, BONE.shinR]) { let low = 9; for (let i = 0; i < n; i++) if (si[i * 2] === s) low = Math.min(low, out[i * 3 + 1]!); if (low < 0.16) for (let i = 0; i < n; i++) { const on = si[i * 2] === s ? 1 - sw[i]! / 255 : si[i * 2 + 1] === s ? sw[i]! / 255 : 0; if (on) out[i * 3 + 1] = Math.max(0, out[i * 3 + 1]! - low * on * ease(0.33, 0.12, out[i * 3 + 1]!)); } }
   let scan: Scan = { kind: 'body', pos: out, col: Uint8Array.from(col, (v) => clamp(Math.round(v), 0, 255)), idx, si, sw }; const face = middle(col, (i) => wt[i * Bn + H]! > 0.6 && pos[i * 3 + 2]! - ears[2] > 0.028 && pos[i * 3 + 1]! < eyes[1] && pos[i * 3 + 1]! > mouth[1]) ?? [200, 150, 120];
   if (turn.head) scan = crown(scan, turn.head); tell(1); return { scan, skin: face.map(Math.round) as Rgb, yaw: cams.map((c) => Math.atan2(c.s, c.c)) };
 }
