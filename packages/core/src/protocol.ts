@@ -76,7 +76,9 @@ export const BIN = { cam: 1 } as const;
 export interface TrackReply { on: boolean; every: number; ping?: number; note?: string }
 export interface ReplayData { id: string; code: string; mode: ModeId; at: number; from: number; to: number; area: View['area']; zone: { at: number; shape: View['area'] }[]; result: View['result']; people: { id: string; name: string; look: Look; team: string }[]; tracks: Record<string, number[]>; evs: Ev[]; c: LngLat;
   /** only for those who played: photos of the pings and recordings, in match time */
-  snaps?: { t: number; who: string; cam: Shots }[]; povs?: Pov[] }
+  snaps?: { t: number; who: string; cam: Shots }[]; povs?: Pov[];
+  /** who changed teams, and when */
+  turns?: Record<string, [number, string][]> }
 /** A piece of somebody's recording. Every piece plays on its own. */
 export interface Pov { id: string; who: string; t: number; dur: number; side: 'back' | 'front'; snd: boolean }
 

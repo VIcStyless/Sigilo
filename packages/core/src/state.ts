@@ -37,6 +37,8 @@ export interface Player {
   /** set when they left on purpose, so coming back within minutes restores them */
   leftAs?: Status; leftAt?: number;
   caughtAt?: number; caughtBy?: string; ecto: number;
+  /** every team they have been in during the match, for the replay */
+  turns?: [number, Team][];
   st: Stats; odo: LngLat | null; odoAlt: number | null; trail: { t: number; p: LngLat }[];
   m: PlayerMode; cids: string[]; hunted: number; blur?: { c: LngLat; r: number };
   /** unlocked until the match ends */

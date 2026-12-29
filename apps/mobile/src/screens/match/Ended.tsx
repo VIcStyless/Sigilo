@@ -12,6 +12,7 @@ import { withStage } from '../../map/host.ts';
 import { Bar, Btn, Cores, CoreIcon, Face, IB, Sheet } from '../../ui/kit.tsx';
 import { doAct } from './act.ts';
 import { leaveRoom } from './Lobby.tsx';
+import { PovLeft } from './Rec.tsx';
 import { RoomChat } from './RoomChat.tsx';
 
 const NONE = {};
@@ -22,7 +23,7 @@ export function Ended({ v }: { v: View }): ReactNode {
     <div className="podium">{[1, 0, 2].map((i) => r.rank[i]).map((q, i) => q ? <button type="button" key={q.id} className={`p${i}`} onClick={() => go({ k: 'person', id: q.id })}><Face look={v.players.find((p) => p.id === q.id)?.look} size={i === 1 ? 104 : 76} /><b className="clip">{name(q.id)}</b><span className="mono small">{num(q.score)}</span></button> : <span key={i} />)}</div>
     {reward && <Gains r={reward} />}{mine && <div className="e-stats">{([[metres(v.me.stats.dist), L('andados', 'walked')], [String(v.me.stats.tags), L('capturas', 'tags')], [span(v.me.stats.survived / 1000), L('libre', 'free')], [String(v.me.stats.coins), L('créditos recogidos', 'credits collected')]] as const).map(([a, b]) => <div key={b}><b className="mono">{a}</b><small>{b}</small></div>)}</div>}
     <div className="sec">{r.rank.map((q) => { const p = v.players.find((x) => x.id === q.id); return <div key={q.id} className="li"><span className="mono mute" style={{ width: 22 }}>{q.place}</span><Face look={p?.look} size={38} /><span className="t"><b style={{ color: q.id === v.me.id ? 'var(--lime-text)' : undefined }}>{name(q.id)}</b><small>{[p?.team && MODES[v.mode].kind !== 'solo' ? teamName(p.team, v.mode) : '', ...q.awards.map((a) => X(AWARDS[a]))].filter(Boolean).join(' · ')}</small></span><span className="mono">{num(q.score)}</span></div>; })}</div>
-    <div className="col" style={{ marginTop: 16 }}><Btn full icon={FilmSlate} onClick={() => go({ k: 'replay', id: ref })}>{L('Ver la repetición', 'Watch the replay')}</Btn><Btn full icon={BookOpenText} onClick={async () => { const s = await tryIt(() => post<{ x: string }>(`/api/story/${ref}`)); if (s) setStory(s.x); }}>{L('Que me lo cuenten', 'Tell me the story')}</Btn></div></main>
+    <div className="col" style={{ marginTop: 16 }}><PovLeft id={ref} /><Btn full icon={FilmSlate} onClick={() => go({ k: 'replay', id: ref })}>{L('Ver la repetición', 'Watch the replay')}</Btn><Btn full icon={BookOpenText} onClick={async () => { const s = await tryIt(() => post<{ x: string }>(`/api/story/${ref}`)); if (s) setStory(s.x); }}>{L('Que me lo cuenten', 'Tell me the story')}</Btn></div></main>
     <footer><div className="row"><IB icon={SignOut} label={L('Salir', 'Leave')} onClick={() => leaveRoom(v)} /><IB icon={ChatCircleDots} label="Chat" n={Math.max(0, said.length - heard)} onClick={() => setChat(true)} />{boss ? <Btn full size="lg" kind="main" icon={ArrowsClockwise} onClick={() => doAct({ k: 'rematch' })}>{L('Otra partida', 'Play again')}</Btn> : <Btn full size="lg" onClick={() => leaveRoom(v)}>{L('Salir', 'Leave')}</Btn>}</div></footer>
     {chat && <RoomChat v={v} onClose={() => setChat(false)} />}{story != null && <Sheet title={L('La crónica', 'The story')} onClose={() => setStory(null)} foot={<Btn full icon={ShareNetwork} onClick={() => share({ title: 'Sigilo', text: story })}>{L('Compartir', 'Share')}</Btn>}><p className="sel" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{story}</p></Sheet>}</section>;
 }

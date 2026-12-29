@@ -4,6 +4,7 @@ import { MODES } from '@sigilo/core';
 import { L, X } from './lib/i18n.ts';
 import { onBack } from './lib/native.ts';
 import { send } from './lib/net.ts';
+import { povUser } from './lib/pov.ts';
 import { back, dropToast, home, setView, useStore, type Screen, type Tab } from './lib/store.ts';
 import { lookOf, mountStage, stage } from './map/host.ts';
 import { Asker, Btn, Busy, Face } from './ui/kit.tsx';
@@ -59,6 +60,7 @@ function Shell(): ReactNode {
   return <><Suspense fallback={<section className="page tab"><main><Busy /></main></section>}>{inMatch ? (see && over ? null : <Match />) : tab === 'play' ? <Home hidden={stack.length > 0} /> : see ? null : tab === 'chats' ? <Chats /> : tab === 'comms' ? <Comms /> : tab === 'look' ? <Wardrobe /> : <Profile />}</Suspense>{!inMatch && !see && <Nav />}{stack.map((s, i) => <Suspense key={JSON.stringify(s)} fallback={<section className="page over"><main><Busy /></main></section>}><div style={{ display: i === stack.length - 1 ? 'contents' : 'none' }}>{route(s)}</div></Suspense>)}<Invite /></>;
 }
 export function App(): ReactNode {
+  const uid = useStore((s) => s.me?.id ?? null); useEffect(() => povUser(uid), [uid]);
   const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view);
   return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? <Shell /> : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
 }

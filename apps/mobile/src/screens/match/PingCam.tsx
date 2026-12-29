@@ -6,6 +6,7 @@ import { colorOf } from '../../game/world.ts';
 import { frame, jpeg, peek, useCamera, type Side } from '../../lib/camera.ts';
 import { L } from '../../lib/i18n.ts';
 import { buzz } from '../../lib/native.ts';
+import { usePov } from '../../lib/pov.ts';
 import { act, upload } from '../../lib/net.ts';
 import { play } from '../../lib/sound.ts';
 import { matchNow, toast, useStore, type ShotIn } from '../../lib/store.ts';
@@ -42,7 +43,8 @@ interface Done { urls: string[]; state: 'send' | 'ok' | 'bad' }
 /** Warns, shows what is about to be sent and always lets you say no. A photo never goes out without this. */
 export function PingCam({ v }: { v: View }): ReactNode {
   const w = wanted(v), now = useTick(150), clock = performance.now(), [plan, setPlan] = useState<Plan | null>(null), [done, setDone] = useState<Done | null>(null), [busy, setBusy] = useState(false), over = useRef(0), pocket = useStore((s) => s.pocket), snap = v.me.snap, shot = v.me.shot, sides = w ? SIDES[w] : [], same = (a: number, b: number): boolean => Math.abs(a - b) < 4000;
-  const { ref, live, err } = useCamera(sides[0] ?? 'environment', { on: !!plan || (busy && !done), w: 1280, h: 960 }), left = plan ? plan.fire - clock : 0;
+  // While the other camera is recording, this one only opens for the photo: a preview would cost six seconds of film.
+  const film = usePov((s) => !!s.rec && s.rec.side !== sides[0]), { ref, live, err } = useCamera(sides[0] ?? 'environment', { on: !film && (!!plan || (busy && !done)), w: 1280, h: 960 }), left = plan ? plan.fire - clock : 0;
   useEffect(() => {
     if (!w || busy || pocket || document.visibilityState !== 'visible') { if (pocket) { if (snap) over.current = snap.t; if (plan) setPlan(null); } return; }
     if (plan) {
@@ -62,7 +64,7 @@ export function PingCam({ v }: { v: View }): ReactNode {
     } finally { setBusy(false); setTimeout(() => { setDone(null); urls.forEach((u) => URL.revokeObjectURL(u)); }, 2600); }
   };
   if (!w || (!plan && !busy && !done)) return null;
-  return <div className="shot-ask" role="status"><div className="view">{done ? done.urls.map((u, i) => <img key={u} className={i ? 'in' : ''} src={u} alt="" />) : null}<video ref={ref} playsInline muted style={done ? { display: 'none' } : undefined} className={sides[0] === 'user' ? 'flip' : ''} />{!done && !live && <span className="shot-gone">{err ? <CameraSlash size={26} /> : <CircleNotch size={24} className="spin" />}</span>}</div>
+  return <div className="shot-ask" role="status"><div className="view">{done ? done.urls.map((u, i) => <img key={u} className={i ? 'in' : ''} src={u} alt="" />) : null}<video ref={ref} playsInline muted style={done ? { display: 'none' } : undefined} className={sides[0] === 'user' ? 'flip' : ''} />{!done && !live && <span className="shot-gone">{err ? <CameraSlash size={26} /> : film ? <Camera size={30} weight="duotone" /> : <CircleNotch size={24} className="spin" />}</span>}</div>
     <div className="grow">{plan ? <><b className="disp">{L('Foto en', 'Photo in')} <span className="mono">{Math.max(0, Math.ceil(left / 1000))}</span></b><small>{L(`Con ${named(w)}. La verá quien reciba este ping.`, `With ${named(w)}. Whoever gets this ping will see it.`)}</small><Btn size="sm" onClick={skip}>{L('Esta vez no', 'Not this time')}</Btn></> : <><b className="disp row g6">{done?.state === 'ok' ? <CheckCircle size={20} weight="fill" className="good" /> : <CircleNotch size={18} className="spin" />}{done?.state === 'ok' ? L('Enviada', 'Sent') : done && done.urls.length < sides.length ? L('Ahora la delantera', 'Now the front one') : L('Enviando', 'Sending')}</b><small>{L('Tu ping lleva esta foto.', 'Your ping carries this photo.')}</small></>}</div></div>;
 }
 

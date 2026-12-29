@@ -166,7 +166,7 @@ export class Match {
     const playing: Player[] = [];
     for (const p of this.list()) {
       if (p.left) { delete s.players[p.id]; continue; }
-      Object.assign(p, { team: 'spectator', role: '', status: 'active', cores: 0, score: 0, pin: this.newPin(), qr: this.token(), pinFails: 0, pinLock: 0, fx: [], cds: {}, bag: [], mission: null, ecto: 0, st: blank(), odo: null, odoAlt: null, trail: [], m: {}, cids: [], kit: [], rec: false, nextMission: s.huntAt + (30 + rand(s.rng) * 60) * SEC });
+      Object.assign(p, { team: 'spectator', role: '', status: 'active', cores: 0, score: 0, pin: this.newPin(), qr: this.token(), pinFails: 0, pinLock: 0, fx: [], cds: {}, bag: [], mission: null, ecto: 0, st: blank(), odo: null, odoAlt: null, trail: [], m: {}, cids: [], kit: [], rec: false, turns: [], nextMission: s.huntAt + (30 + rand(s.rng) * 60) * SEC });
       delete p.out; delete p.punished; delete p.hold; delete p.caughtAt; delete p.caughtBy; delete p.blur; delete p.snap; delete p.shots;
       p.credits = (cfg.wallet === 'global' ? 0 : cfg.creditsStart + (cfg.perks ? Math.min(50, p.level * 2) : 0)) + (cfg.wallet === 'match' ? 0 : p.wallet);
       if (p.want !== 'watch' && !p.referee) playing.push(p); else p.status = 'out';
@@ -189,6 +189,7 @@ export class Match {
     return Math.max(10, this.cfg.pingSec * lerp(1, 0.5, k)) * SEC;
   }
   private finish(o: Outcome): void {
+    this.turns();
     const s = this.s; if (s.phase === 'ended') return;
     const played = this.list((p) => p.team !== 'spectator'), secs = Math.max(0, Math.round((this.now - s.huntAt) / SEC)), solo = MODES[s.mode].kind === 'solo';
     for (const p of played) if (p.status === 'active' || p.status === 'frozen' || p.status === 'jailed') { p.st.survived ||= Math.max(0, this.now - s.huntAt); }
@@ -257,18 +258,19 @@ export class Match {
   }
 
   /* ---------- the heartbeat of the match, a couple of times per second ---------- */
+  private turns(): void { for (const p of this.list()) if (p.team !== 'spectator' && p.turns?.at(-1)?.[1] !== p.team) (p.turns ??= []).push([this.now, p.team]); }
   tick(real: number): void {
     this.clock(real);
     const s = this.s, now = this.now;
     if (s.hostGone && real - s.hostGone > 40 * SEC) this.passHost();
     if (s.pausedAt || !this.live) { s.tickAt = now; return; }
-    if (s.phase === 'hiding' && now >= s.huntAt) this.startHunt();
+    if (s.phase === 'hiding' && now >= s.huntAt) this.startHunt(); this.turns();
     for (const p of this.list()) if (p.fx.some((f) => f.until <= now)) p.fx = p.fx.filter((f) => f.until > now);
     if (s.phase === 'playing') {
       if (s.endsAt && now >= s.endsAt) { const o = this.logic.timeUp(this); if (o) { this.finish(o); return; } }
       this.tickZone(); this.tickPings(); this.tickObjs(); this.tickPeople(); this.tickXray(); this.tickClaims();
       this.logic.tick?.(this); this.check();
-    } else this.check();
+    } else this.check(); this.turns();
     s.tickAt = now;
   }
   private tickZone(): void {

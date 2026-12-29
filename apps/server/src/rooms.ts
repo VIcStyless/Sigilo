@@ -196,7 +196,7 @@ export class Rooms {
     const m = r.m, s = m.s, res = s.result; r.settled = s.round; if (!res) return;
     const now = Date.now(), humans = m.list((p) => !p.bot && p.team !== 'spectator'), n = humans.length;
     const at: LngLat = center(s.area), people = m.list((p) => p.team !== 'spectator').map((p) => ({ id: p.id, name: p.name, look: p.look as ReplayData['people'][number]['look'], team: p.team }));
-    const data: ReplayData = { id: r.ref, code: s.code, mode: s.mode, at: now, from: s.started, to: s.ended, area: s.area, zone: r.zones, result: res, people, tracks: Object.fromEntries(m.tracks), evs: r.evs.map(({ cam: _cam, ...e }) => ({ ...e, to: 'all' })), c: at, ...(s.snaps?.length && { snaps: s.snaps }) };
+    const data: ReplayData = { id: r.ref, code: s.code, mode: s.mode, at: now, from: s.started, to: s.ended, area: s.area, zone: r.zones, result: res, people: people.map((p) => ({ ...p, team: m.p(p.id)?.turns?.[0]?.[1] ?? p.team })), tracks: Object.fromEntries(m.tracks), evs: r.evs.map(({ cam: _cam, ...e }) => ({ ...e, to: 'all' })), c: at, ...(s.snaps?.length && { snaps: s.snaps }), turns: Object.fromEntries(m.list((p) => (p.turns?.length ?? 0) > 1).map((p) => [p.id, p.turns!])) };
     // Practice keeps its replay too: it is how most people see one for the first time.
     if (!r.practice || res.secs >= 30) {
       this.db.run('insert or ignore into history values(?,?,?,?,?,?,?,?,?,?,null)', r.ref, s.code, s.name, s.mode, now, res.secs, n, JSON.stringify(res), JSON.stringify(people), gzipSync(JSON.stringify(data)));

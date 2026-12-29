@@ -9,6 +9,7 @@ import { clock, getLang, L, metres } from '../../lib/i18n.ts';
 import { buzz, onBack, speak } from '../../lib/native.ts';
 import { act, upload } from '../../lib/net.ts';
 import { locate, play } from '../../lib/sound.ts';
+import { usePov } from '../../lib/pov.ts';
 import { matchNow, setView, tryIt, useStore } from '../../lib/store.ts';
 import { stage } from '../../map/host.ts';
 import { Btn, Credits, Face, Range } from '../../ui/kit.tsx';
@@ -49,13 +50,13 @@ export function Blind({ v }: { v: View }): ReactNode { if (!v.me.blind) return n
 /* ---------- pocket mode ---------- */
 /** A black screen that ignores your pocket. The voice says what matters, and buzzes point the way. */
 export function Pocket({ v }: { v: View }): ReactNode {
-  const now = useTick(500), hold = useRef(0), [k, setK] = useState(0), said = useRef(new Set<string>()), to = v.me.out && v.zone ? center(v.zone.now) : v.me.mission?.at ?? null, at = myAt(v);
+  const rec = usePov((s) => !!s.rec), now = useTick(500), hold = useRef(0), [k, setK] = useState(0), said = useRef(new Set<string>()), to = v.me.out && v.zone ? center(v.zone.now) : v.me.mission?.at ?? null, at = myAt(v);
   useEffect(() => onBack(() => true), []); useEffect(() => { speak(L('Modo bolsillo. Mantén pulsada la pantalla para salir.', 'Pocket mode. Hold the screen to leave.'), getLang()); }, []);
   useEffect(() => { const t = v.phase === 'hiding' ? v.huntAt - now : v.endsAt - now; for (const m of [30, 15, 10, 5, 2, 1]) { const id = `${v.phase}${m}`; if (t > 0 && t < m * 60_000 && t > m * 60_000 - 1500 && !said.current.has(id)) { said.current.add(id); speak(v.phase === 'hiding' ? L(`La caza empieza en ${m} minutos`, `The hunt starts in ${m} minutes`) : m === 1 ? L('Queda un minuto', 'One minute left') : L(`Quedan ${m} minutos`, `${m} minutes left`), getLang()); } } });
   // Turning with the phone in your hand: a tone from the side of the target, and a buzz when you face it.
   useEffect(() => { if (!to || !at) return; const i = setInterval(() => { const h = gpsInfo().heading; if (h == null) return; const rel = ((bearing(at, to) - h + 540) % 360) - 180; locate(rel, 1 - Math.min(1, dist(at, to) / 300)); if (Math.abs(rel) < 18) buzz('light'); }, 2600); return () => clearInterval(i); }, [to && String(to), at && String(at)]);
   const down = (): void => { const t0 = Date.now(); hold.current = window.setInterval(() => { const q = (Date.now() - t0) / 1100; setK(q); if (q >= 1) { clearInterval(hold.current); buzz('double'); setView({ pocket: false }); } }, 40); }, up = (): void => { clearInterval(hold.current); setK(0); }; useEffect(() => up, []);
-  const left = v.phase === 'hiding' ? v.huntAt - now : v.endsAt ? v.endsAt - now : now - v.huntAt, r = rooms(v)[0]; return <div className="pocket" onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}><span className="mono">{clock(left)}</span><small>{v.me.out ? L('Fuera de la zona', 'Outside the zone') : v.nextPing > now ? `${L('Ping en', 'Ping in')} ${clock(v.nextPing - now)}` : ''}</small><div className="pocket-bar"><i style={{ transform: `scaleX(${Math.min(1, k)})` }} /></div><small>{L('Mantén pulsado para salir', 'Hold to leave')}</small>{r && <div onPointerDown={(e) => e.stopPropagation()}><Talk to={r} big /></div>}</div>;
+  const left = v.phase === 'hiding' ? v.huntAt - now : v.endsAt ? v.endsAt - now : now - v.huntAt, r = rooms(v)[0]; return <div className="pocket" onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>{rec && <span className="rec-dot">{L('Grabando', 'Recording')}</span>}<span className="mono">{clock(left)}</span><small>{v.me.out ? L('Fuera de la zona', 'Outside the zone') : v.nextPing > now ? `${L('Ping en', 'Ping in')} ${clock(v.nextPing - now)}` : ''}</small><div className="pocket-bar"><i style={{ transform: `scaleX(${Math.min(1, k)})` }} /></div><small>{L('Mantén pulsado para salir', 'Hold to leave')}</small>{r && <div onPointerDown={(e) => e.stopPropagation()}><Talk to={r} big /></div>}</div>;
 }
 /** Coins that jump out of the counter when you pick them up. */
 export function CoinPops(): ReactNode { const l = useStore((s) => s.coins); return <>{l.map((c) => <span key={c.id} className="coin-pop mono">+{c.n}</span>)}</>; }

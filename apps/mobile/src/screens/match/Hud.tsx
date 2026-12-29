@@ -14,6 +14,7 @@ import { FollowBtn, LayersBtn, Side, useGps, usePad } from '../../ui/MapBits.tsx
 import { doAct, why } from './act.ts';
 import { Blind, Claims, CoinPops, OutBanner, PhotoAsk, Pocket, RedLight, Stopped } from './Overlays.tsx';
 import { PingCam, ShotCards, ShotsScreen } from './PingCam.tsx';
+import { RecBtn } from './Rec.tsx';
 import { RoomChat, rooms, Talk } from './RoomChat.tsx';
 import { CamsSheet, LogSheet, MoreSheet, MyCard, PeopleSheet, RulesSheet, Shop, TagSheet } from './Sheets.tsx';
 import { Danger, Effects, Heat, MissionLine, ModeLine } from './Widgets.tsx';
@@ -35,7 +36,7 @@ export function Hud({ v }: { v: View }): ReactNode {
   if (pocket) return <><Pocket v={v} /><Claims v={v} /><Stopped v={v} /></>;
   const place = async (): Promise<void> => { if (!aim || !spot) return; if (await doAct({ k: 'buy', item: aim, at: spot })) setAim(null); };
   return <div className="ui hud"><Top v={v} onMore={() => setOpen('more')} onChat={() => setOpen('chat')} unread={said.length - heard} /><OutBanner v={v} /><Danger level={me.danger} /><XrayView v={v} />
-    {!aim && !open && <Side><FollowBtn /><LayersBtn /><IB tile icon={CubeFocus} label={L('Mirar con la cámara', 'Look through the camera')} onClick={() => setAr(true)} /><IB tile icon={DeviceMobileSlash} label={L('Modo bolsillo', 'Pocket mode')} onClick={() => setView({ pocket: true })} /><XrayBtn v={v} /></Side>}
+    {!aim && !open && <Side><FollowBtn /><LayersBtn /><IB tile icon={CubeFocus} label={L('Mirar con la cámara', 'Look through the camera')} onClick={() => setAr(true)} /><IB tile icon={DeviceMobileSlash} label={L('Modo bolsillo', 'Pocket mode')} onClick={() => setView({ pocket: true })} /><XrayBtn v={v} /><RecBtn v={v} /></Side>}
     {!open && !aim && <ShotCards v={v} onOpen={(k) => { setPic(k); setOpen('shots'); }} />}<PingCam v={v} /><Blind v={v} /><RedLight v={v} /><Claims v={v} />
     <div className="dock" ref={dock}>{aim ? <Aim item={aim} bad={bad} onNo={() => setAim(null)} onYes={place} /> : mark ? <Beacons at={mark} onDone={() => setMark(null)} /> : <><CoinPops /><Status v={v} onCard={() => setOpen('card')} /><Heat v={v} /><ModeLine v={v} /><MissionLine v={v} /><Effects v={v} />{ghost && v.cfg.ghosts ? <Haunt v={v} onChill={() => setOpen('chill')} /> : me.team === 'spectator' || ghost ? <Watch v={v} /> : <Main v={v} onTag={tag} open={setOpen} />}</>}</div>
     {open === 'more' && <MoreSheet v={v} onClose={close} open={setOpen} />}{open === 'chat' && <RoomChat v={v} onClose={close} />}{open === 'shop' && <Shop v={v} onClose={close} onAim={(i) => { close(); setAim(i); }} />}{open === 'people' && <PeopleSheet v={v} onClose={close} />}{open === 'accuse' && <PeopleSheet v={v} pick="accuse" onClose={close} />}{open === 'chill' && <PeopleSheet v={v} pick="chill" onClose={close} />}{open === 'tag' && <TagSheet v={v} note={note} onClose={close} />}{open === 'card' && <MyCard v={v} onClose={close} />}{open === 'cams' && <CamsSheet v={v} onClose={close} />}{open === 'log' && <LogSheet onClose={close} />}{open === 'rules' && <RulesSheet v={v} onClose={close} />}{open === 'emote' && <Emotes onClose={close} />}{open === 'shots' && <ShotsScreen v={v} first={pic} onClose={() => { setPic(undefined); close(); }} />}

@@ -15,8 +15,8 @@ export interface Line { id: number; t: number; x: string; tone: Tone; at?: [numb
 export interface ShotIn { ping: string; t: number; at?: number; who?: string; cam: Shots }
 export interface ChallengeRow extends Challenge { n: number; done: boolean }
 export interface Challenges { day: ChallengeRow[]; week: ChallengeRow[]; dayEnds: number; weekEnds: number }
-export interface Prefs { theme: 'night' | 'sun'; volume: number; feel: boolean; voice: boolean; map3d: boolean; follow: boolean; saver: boolean; relief: boolean; photo: boolean; weather: boolean; big: boolean; calm: boolean; hiddenTips: string[] }
-export const PREFS: Prefs = { theme: 'night', volume: 0.8, feel: true, voice: false, map3d: true, follow: false, saver: false, relief: false, photo: false, weather: true, big: false, calm: false, hiddenTips: [] };
+export interface Prefs { theme: 'night' | 'sun'; volume: number; feel: boolean; voice: boolean; map3d: boolean; follow: boolean; saver: boolean; relief: boolean; photo: boolean; weather: boolean; big: boolean; calm: boolean; povSound: boolean; povLater: boolean; hiddenTips: string[] }
+export const PREFS: Prefs = { theme: 'night', volume: 0.8, feel: true, voice: false, map3d: true, follow: false, saver: false, relief: false, photo: false, weather: true, big: false, calm: false, povSound: false, povLater: false, hiddenTips: [] };
 interface Sync { me: Me; friends: FriendRow[]; chats: ChatInfo[]; comms: Community[]; challenges: Challenges; room: string | null }
 export interface State {
   boot: 'load' | 'out' | 'in' | 'old'; conf: { ai: boolean; google: boolean; notice: string | null }; live: boolean;

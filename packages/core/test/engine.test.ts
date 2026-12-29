@@ -250,4 +250,9 @@ describe('recording', () => {
     r.act('a', { k: 'rec', on: true }); expect(r.evs('rec')).toHaveLength(1); r.act('a', { k: 'rec', on: false }); expect(r.m.view('h', r.real)!.players.find((p) => p.id === 'a')!.rec).toBeUndefined();
     expect(far(new Rig('classic', ['h', 'a'])).act('a', { k: 'rec', on: true })).toMatchObject({ err: 'off' });
   });
+  it('remembers which side everybody was on at each moment', () => {
+    const r = far(new Rig('classic', ['h', 'a', 'b'], { onCaught: 'join' })).hunt(); r.run(3); r.act('h', { k: 'tag', how: 'pin', pin: r.m.p('a')!.pin }); r.run(2);
+    const t = r.m.p('a')!.turns!; expect(t.map(([, x]) => x)).toEqual(['hider', 'hunter']); expect(t[1]![0]).toBeGreaterThan(t[0]![0]); expect(r.m.p('b')!.turns).toHaveLength(1);
+    r.act('h', { k: 'tag', how: 'pin', pin: r.m.p('b')!.pin }); expect(r.m.s.phase).toBe('ended'); expect(r.m.p('b')!.turns!.map(([, x]) => x)).toEqual(['hider', 'hunter']);
+  });
 });
