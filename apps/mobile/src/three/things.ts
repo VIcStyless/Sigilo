@@ -90,6 +90,8 @@ export class Wall {
 /** A floating screen with a player's live camera. */
 export class Screen3 {
   readonly group = new T.Group(); private tex: T.Texture | null = null; private m: T.ShaderMaterial; last = 0;
+  /** a photo stays; a live camera goes away when nothing new arrives */
+  keep = false;
   constructor() {
     this.m = new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, uniforms: { uM: { value: null }, uT: { value: 0 }, uC: { value: new T.Color('#c6ff3d') }, uR: { value: 0.75 } }, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `uniform sampler2D uM; uniform float uT, uR; uniform vec3 uC; varying vec2 vU; void main() { vec2 p = (vU - 0.5) * vec2(uR, 1.0), b = vec2(uR, 1.0) * 0.5 - 0.055; float cut = max(abs(p.x) - b.x, abs(p.y) - b.y), diag = (abs(p.x) + abs(p.y) - (b.x + b.y - 0.07)) * 0.707, d = max(cut, diag); if (d > 0.05) discard; vec3 c = texture2D(uM, vU).rgb; c *= 0.94 + 0.06 * sin(vU.y * 260.0 - uT * 7.0); float e = smoothstep(0.0, 0.012, d); c = mix(c, uC, e); gl_FragColor = vec4(c, 1.0 - smoothstep(0.038, 0.05, d));
@@ -98,6 +100,6 @@ export class Screen3 {
     const s = new T.Mesh(new T.PlaneGeometry(1, 1), this.m); s.frustumCulled = false; s.renderOrder = 7; this.group.add(s); this.group.visible = false;
   }
   frame(b: ImageBitmap): void { if (!this.tex || (this.tex.image as ImageBitmap).width !== b.width || (this.tex.image as ImageBitmap).height !== b.height) { this.tex?.dispose(); this.tex = new T.Texture(b); this.tex.colorSpace = T.SRGBColorSpace; this.tex.flipY = false; this.tex.generateMipmaps = false; this.tex.minFilter = T.LinearFilter; this.m.uniforms.uM!.value = this.tex; } else { (this.tex.image as ImageBitmap).close(); this.tex.image = b; } this.tex.needsUpdate = true; const r = b.width / b.height; this.m.uniforms.uR!.value = r; this.group.scale.set(r, 1, 1); this.last = performance.now(); this.group.visible = true; }
-  tick(t: number, c: string): void { this.m.uniforms.uT!.value = t; (this.m.uniforms.uC!.value as T.Color).set(c); if (performance.now() - this.last > 6000) this.group.visible = false; }
+  tick(t: number, c: string): void { this.m.uniforms.uT!.value = t; (this.m.uniforms.uC!.value as T.Color).set(c); this.group.visible = !!this.tex && (this.keep || performance.now() - this.last < 6000); }
   dispose(): void { this.tex?.dispose(); this.m.dispose(); this.group.removeFromParent(); }
 }

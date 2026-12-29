@@ -1,5 +1,6 @@
 import { ArrowLeft, CircleNotch, X, type Icon as IconType } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import type { Presence } from '@sigilo/core';
 import { L, num } from '../lib/i18n.ts';
@@ -73,6 +74,8 @@ export function Asker(): ReactNode {
   const q = useAsk((s) => s.q), [v, setV] = useState(''); useEffect(() => { setV(q?.input?.value ?? ''); return q ? onBack(() => { q.done(null); return true; }) : undefined; }, [q]); if (!q) return null;
   return <div className="dialog" role="alertdialog" aria-modal="true" aria-label={q.title} onClick={(e) => e.target === e.currentTarget && q.done(null)}><div className="pop"><h2>{q.title}</h2>{q.text && <div className="dim">{q.text}</div>}{q.input && <Field autoFocus label={q.input.label} value={v} maxLength={q.input.max} placeholder={q.input.placeholder} {...(q.input.area && { area: true })} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !q.input?.area && v.trim()) q.done(v.trim()); }} />}<div className="row" style={{ marginTop: 6 }}><Btn full onClick={() => q.done(null)}>{q.no ?? L('Cancelar', 'Cancel')}</Btn><Btn full kind={q.kind ?? 'main'} disabled={!!q.input && !v.trim()} onClick={() => q.done(q.input ? v.trim() : 'yes')}>{q.ok}</Btn></div></div></div>;
 }
+/** Takes a panel out of the small box of the button that opened it, up to the whole screen. */
+export const Out = ({ children }: { children: ReactNode }): ReactNode => { const at = document.querySelector('.ar') ?? document.querySelector('.ui') ?? document.querySelector('#root')!; return createPortal(children, at); };
 /** Tells children whether they are being shown on top of the map. */
 export const OnMap = createContext(false); export const useOnMap = (): boolean => useContext(OnMap);
 export function useNow(ms = 500): number { const [n, set] = useState(Date.now); useEffect(() => { const i = setInterval(() => set(Date.now()), ms); return () => clearInterval(i); }, [ms]); return n; }

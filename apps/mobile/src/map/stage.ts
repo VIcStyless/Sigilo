@@ -2,35 +2,39 @@ import { Map as Map2, Marker, MercatorCoordinate, setWorkerUrl, type CustomLayer
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Feature, FeatureCollection } from 'geojson';
 import * as T from 'three';
-import { bounds, center, clamp, dest, dist, mixShape, radiusOf, toLL, toXY, type LngLat, type ObjKind, type Shape } from '@sigilo/core';
+import { bounds, center, clamp, dest, dist, mixShape, radiusOf, toLL, toXY, type LngLat, type ObjKind, type Shape, type Shots } from '@sigilo/core';
 import { Avatar, lights, lookKey, type Mood } from '../three/avatar.ts';
 import { aura, burst, Particles, trail } from '../three/fx.ts';
 import { beam, Disc, geo, glowMaterial, litMaterial, Screen3, SHOW, thing, Wall } from '../three/things.ts';
+import { Xray } from '../three/xray.ts';
 import { makeStyle, type MapLook } from './style.ts';
 
 setWorkerUrl(workerUrl);
-export interface Body { id: string; at: LngLat; look: unknown; name: string; color: string; self?: boolean; hdg?: number | null; mood?: Mood; floor?: number | null; sub?: string; faded?: boolean; carry?: string; badge?: string }
+export interface Body { id: string; at: LngLat; look: unknown; name: string; color: string; self?: boolean; hdg?: number | null; mood?: Mood; floor?: number | null; sub?: string; faded?: boolean; carry?: string; badge?: string; cam?: Shots; xray?: boolean }
 /** Something known only for a moment: where somebody was, a noise, the area of a photo. */
-export interface Mark { id: string; kind: 'pos' | 'noise' | 'photo'; at: LngLat; r: number; look?: unknown; name?: string; sub?: string; color: string }
+export interface Mark { id: string; kind: 'pos' | 'noise' | 'photo'; at: LngLat; r: number; look?: unknown; name?: string; sub?: string; color: string; cam?: Shots }
 export interface Thing { id: string; k: ObjKind | 'mission' | 'aim'; at: LngLat; r: number; color?: string; model?: string; from?: number; until?: number; label?: string; born?: number }
 export interface Line { pts: LngLat[]; c: string; w: number; dash?: boolean; glow?: boolean; o?: number }
 export interface World { bodies: Body[]; marks: Mark[]; things: Thing[]; zone: { now: Shape; next: Shape | null; moving: boolean; at: number; endAt: number; alert: boolean } | null; lines: Line[]; reach: { r: number; hot: boolean } | null; clock: () => number }
 export const EMPTY: World = { bodies: [], marks: [], things: [], zone: null, lines: [], reach: null, clock: () => 0 };
 
-interface Actor { b: Body; av: Avatar | null; x: number; z: number; gx: number; gz: number; dir: number; v: number; step: number; steps: number; tag: HTMLDivElement; tagText: string; emote: { x: string; until: number } | null; screen: Screen3 | null; carry: T.Mesh | null; carryK: string; fresh: boolean; lift: number; fade: number }
+/** A photo or a live camera floating over somebody. */
+interface Held { screen: Screen3 | null; pic: string }
+interface Actor extends Held { b: Body; av: Avatar | null; x: number; z: number; gx: number; gz: number; dir: number; v: number; step: number; steps: number; tag: HTMLDivElement; tagText: string; emote: { x: string; until: number } | null; carry: T.Mesh | null; carryK: string; fresh: boolean; lift: number; fade: number; pole: T.Mesh | null; foot: Disc | null }
 interface Node { d: Thing; g: T.Group; m: T.Mesh | null; disc: Disc | null; beam: T.Mesh | null; x: number; z: number; born: number; tag: HTMLDivElement | null; chute: T.Mesh | null }
-interface Spot { d: Mark; g: T.Group; av: Avatar | null; disc: Disc; x: number; z: number; tag: HTMLDivElement; born: number }
+interface Spot extends Held { d: Mark; g: T.Group; av: Avatar | null; disc: Disc; x: number; z: number; tag: HTMLDivElement; born: number }
 const EARTH = 40_075_016.686, D = Math.PI / 180, turnTo = (a: number, b: number, k: number): number => a + ((((b - a) % 360) + 540) % 360 - 180) * k;
 const tagEl = (cls: string): HTMLDivElement => { const d = document.createElement('div'); d.className = cls; return d; };
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+const POLE = new T.CylinderGeometry(0.5, 0.5, 1, 8, 1, true).translate(0, 0.5, 0);
 type Goal = { center?: LngLat; zoom?: number; pitch?: number; bearing?: number; padding?: { top: number; bottom: number; left: number; right: number } };
 export class Stage {
-  readonly map: Map2; readonly tags = tagEl('tags'); follow = false; headingUp = false; heading: number | null = null; saver = false; calm = false; onFollow: (on: boolean) => void = () => {}; onTap: ((at: LngLat, id: string | null) => void) | null = null; onMove: ((c: LngLat, zoom: number) => void) | null = null;
+  readonly map: Map2; readonly tags = tagEl('tags'); follow = false; headingUp = false; heading: number | null = null; saver = false; calm = false; onFollow: (on: boolean) => void = () => {}; onTap: ((at: LngLat, id: string | null, mark: string | null) => void) | null = null; photo: ((c: Shots) => Promise<ImageBitmap | null>) | null = null; onMove: ((c: LngLat, zoom: number) => void) | null = null;
   private look: MapLook; private origin: LngLat = [0, 0]; private om = { x: 0, y: 0, s: 1 }; private scene = new T.Scene(); private cam = new T.PerspectiveCamera(); private gl: T.WebGLRenderer | null = null;
   private world: World = EMPTY; private actors = new globalThis.Map<string, Actor>(); private nodes = new globalThis.Map<string, Node>(); private spots = new globalThis.Map<string, Spot>(); private coins: T.InstancedMesh; private coinList: { x: number; z: number; id: string; born: number }[] = [];
   private ps = new Particles(1500); private wall = new Wall(); private zoneShape: Shape | null = null; private zoneSent = 0; private zoneKey = ''; private reach = new Disc('ring', '#c6ff3d', 0.8); private me = new Disc('soft', '#c6ff3d', 0.4); private arrow: T.Mesh; private accR = new Disc('ring', '#c6ff3d', 0.25);
-  private t = 0; private last = 0; private lastDraw = 0; private gliding = 0; private raf = 0; private on = true; private touching = false; private data: Record<string, FeatureCollection> = {}; private ready = false; private markers: Marker[] = []; private w = 0; private h = 0; private right = new T.Vector3(1, 0, 0); private pitch = 0; private S = 1; private mpp = 1;
+  private t = 0; private last = 0; private lastDraw = 0; private gliding = 0; private raf = 0; private on = true; private touching = false; private data: Record<string, FeatureCollection> = {}; private ready = false; private markers: Marker[] = []; private w = 0; private h = 0; private xr: Xray | null = null; private before: { zoom: number; pitch: number } | null = null; private right = new T.Vector3(1, 0, 0); private pitch = 0; private S = 1; private mpp = 1;
 
   constructor(box: HTMLElement, look: MapLook, at: LngLat) {
     this.look = look; this.setOrigin(at); this.scene.matrixWorldAutoUpdate = true; this.cam.matrixAutoUpdate = false; this.cam.matrixWorldAutoUpdate = false;
@@ -38,9 +42,10 @@ export class Stage {
     box.append(this.tags); lights(this.scene); this.scene.add(this.ps.mesh, this.wall.mesh, this.reach.mesh, this.me.mesh, this.accR.mesh); this.wall.mesh.visible = false;
     this.coins = new T.InstancedMesh(geo('coin'), [litMaterial, glowMaterial], 260); this.coins.frustumCulled = false; this.coins.count = 0; this.scene.add(this.coins);
     const s = new T.Shape(); s.moveTo(0, 1.75); s.lineTo(0.42, 1.12); s.lineTo(0, 1.27); s.lineTo(-0.42, 1.12); this.arrow = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c6ff3d', transparent: true, opacity: 0.95, depthTest: false, side: T.DoubleSide })); this.arrow.renderOrder = 2; this.arrow.frustumCulled = false; this.scene.add(this.arrow);
-    const m = this.map; m.on('style.load', () => { this.ready = true; if (!m.getLayer('stage')) m.addLayer(this.layer()); for (const [k, v] of Object.entries(this.data)) (m.getSource(k) as GeoJSONSource | undefined)?.setData(v); });
+    const m = this.map; m.on('style.load', () => { this.ready = true; if (!m.getLayer('stage')) m.addLayer(this.layer()); for (const [k, v] of Object.entries(this.data)) (m.getSource(k) as GeoJSONSource | undefined)?.setData(v); if (this.xr?.on) this.solid(false); });
     m.on('dragstart', () => { this.letGo(); this.setFollow(false); }); m.on('zoomstart', (e) => { if (e.originalEvent) this.letGo(); }); m.on('rotatestart', (e) => { if (e.originalEvent) this.headingUp = false; }); const c = m.getCanvasContainer(); c.addEventListener('touchstart', () => { this.touching = true; }, { passive: true }); const up = (): void => { setTimeout(() => { this.touching = false; }, 120); }; c.addEventListener('touchend', up); c.addEventListener('touchcancel', up);
-    m.on('click', (e) => { if (!this.onTap) return; let best: string | null = null, d = 44; for (const a of this.actors.values()) { const p = this.project(a.x, 0.9 * this.S + a.lift, a.z); if (!p) continue; const q = Math.hypot(p.x - e.point.x, p.y - e.point.y); if (q < d) { d = q; best = a.b.id; } } this.onTap([e.lngLat.lng, e.lngLat.lat], best); }); m.on('move', () => { if (this.onMove) { const q = m.getCenter(); this.onMove([q.lng, q.lat], m.getZoom()); } });
+    m.on('click', (e) => { if (!this.onTap) return; let best: string | null = null, d = 44; for (const a of this.actors.values()) { const p = this.project(a.x, 0.9 * this.S + a.lift, a.z); if (!p) continue; const q = Math.hypot(p.x - e.point.x, p.y - e.point.y); if (q < d) { d = q; best = a.b.id; } } let mark: string | null = null; for (const s of this.spots.values()) { if (!s.d.cam) continue; const lo = this.project(s.x, this.ground(s.x, s.z), s.z), hi = this.lift(s.x, s.z, 5 * this.S); if (lo && hi && e.point.x > lo.x - 52 && e.point.x < lo.x + 52 && e.point.y < lo.y + 14 && e.point.y > hi.y - 6) mark = s.d.id; }
+      this.onTap([e.lngLat.lng, e.lngLat.lat], best, mark); }); m.on('move', () => { if (this.onMove) { const q = m.getCenter(); this.onMove([q.lng, q.lat], m.getZoom()); } });
     // The credits start open and fold by themselves; the button brings them back.
     m.once('idle', () => setTimeout(() => { const e = box.querySelector('.maplibregl-ctrl-attrib'); e?.classList.remove('maplibregl-compact-show'); e?.removeAttribute('open'); }, 7000));
     const loop = (now: number): void => { this.raf = requestAnimationFrame(loop); this.frame(now); }; this.raf = requestAnimationFrame(loop);
@@ -54,6 +59,8 @@ export class Stage {
   private setOrigin(o: LngLat): void { this.origin = o; const m = MercatorCoordinate.fromLngLat(o); this.om = { x: m.x, y: m.y, s: m.meterInMercatorCoordinateUnits() }; }
   private xz(p: LngLat): [number, number] { const v = toXY(this.origin, p); return [v.x, -v.y]; }
   private project(x: number, y: number, z: number): { x: number; y: number; d: number } | null { const v = new T.Vector3(x, y, z).applyMatrix4(this.cam.matrixWorldInverse), d = -v.z; if (d <= 0) return null; v.applyMatrix4(this.cam.projectionMatrix); return { x: ((v.x + 1) / 2) * this.w, y: ((1 - v.y) / 2) * this.h, d }; }
+  /** A point above the ground, along the direction that looks up on screen. */
+  private lift(x: number, z: number, h: number): { x: number; y: number; d: number } | null { const up = new T.Vector3(0, h, 0).applyAxisAngle(this.right, -clamp(54 - this.pitch, 0, 54) * D); return this.project(x + up.x, this.ground(x, z) + up.y, z + up.z); }
   private ground(x: number, z: number): number { return this.look.relief ? this.map.queryTerrainElevation(toLL(this.origin, { x, y: -z })) ?? 0 : 0; }
 
   /* ---------- camera ---------- */
@@ -64,7 +71,7 @@ export class Stage {
   goTo(at?: LngLat, zoom = 17.6, pitch = 56): void { const s = this.self(), c = at ?? (s ? toLL(this.origin, { x: s.x, y: -s.z }) : null); if (c) this.glide({ center: c, zoom, pitch }, 900); }
   /** One move at a time. A new one carries on with whatever the last one had left, and following you starts again when it ends. */
   private glide(o: Goal, ms: number): void { const now = performance.now(), left = Math.max(0, this.gliding - now), d = Math.max(this.calm ? 0 : ms, left); this.goal = left ? { ...this.goal, ...o } : o; this.gliding = now + d; this.map.easeTo({ ...this.goal, duration: d }); }
-  private letGo(): void { this.gliding = 0; this.goal = {}; }
+  private letGo(): void { this.gliding = 0; this.goal = {}; this.before = null; }
   recenter(): void { this.goTo(); this.setFollow(true); }
   pad(p: { top?: number; bottom?: number; left?: number; right?: number }): void { this.pads = { top: 0, bottom: 0, left: 0, right: 0, ...p }; this.glide({ padding: this.pads }, 420); }
   north(): void { this.headingUp = false; this.glide({ bearing: 0 }, 500); }
@@ -84,9 +91,9 @@ export class Stage {
     this.world = w; const seen = new Set<string>();
     for (const b of w.bodies) {
       seen.add(b.id); const [x, z] = this.xz(b.at); let a = this.actors.get(b.id);
-      if (!a) { a = { b, av: null, x, z, gx: x, gz: z, dir: b.hdg ?? 180, v: 0, step: 0, steps: 0, tag: tagEl('tag'), tagText: '', emote: null, screen: null, carry: null, carryK: '', fresh: true, lift: 0, fade: 0 }; this.tags.append(a.tag); this.actors.set(b.id, a); }
+      if (!a) { a = { b, av: null, x, z, gx: x, gz: z, dir: b.hdg ?? 180, v: 0, step: 0, steps: 0, tag: tagEl('tag'), tagText: '', emote: null, screen: null, pic: '', carry: null, carryK: '', fresh: true, lift: 0, fade: 0, pole: null, foot: null }; this.tags.append(a.tag); this.actors.set(b.id, a); }
       if (a.av && a.b.look !== b.look) a.av.setLook(b.look); a.b = b; if (Math.hypot(x - a.gx, z - a.gz) > 150) { a.x = x; a.z = z; } a.gx = x; a.gz = z;
-      const f = b.floor ? `<i>${b.floor > 0 ? '+' : ''}${b.floor}</i>` : '', html = `${b.badge ? `<em>${esc(b.badge)}</em>` : ''}<b>${esc(b.name)}</b>${f}${b.sub ? `<s>${esc(b.sub)}</s>` : ''}`; if (html !== a.tagText) { a.tagText = html; a.tag.innerHTML = html; } a.tag.style.setProperty('--c', b.color); a.tag.classList.toggle('self', !!b.self);
+      const f = b.floor ? `<i>${b.floor > 0 ? '+' : ''}${b.floor}</i>` : '', html = `${b.badge ? `<em>${esc(b.badge)}</em>` : ''}<b>${esc(b.name)}</b>${f}${b.sub ? `<s>${esc(b.sub)}</s>` : ''}`; if (html !== a.tagText) { a.tagText = html; a.tag.innerHTML = html; } a.tag.style.setProperty('--c', b.color); a.tag.classList.toggle('self', !!b.self); this.still(a, b.cam);
       if (a.carryK !== (b.carry ?? '')) { a.carry?.removeFromParent(); a.carry = b.carry ? thing(b.carry === 'bomb' ? 'mine' : b.carry) : null; a.carryK = b.carry ?? ''; if (a.carry) this.scene.add(a.carry); }
     }
     for (const [id, a] of this.actors) if (!seen.has(id)) { this.drop(a); this.actors.delete(id); }
@@ -106,19 +113,33 @@ export class Stage {
     const marks = new Set<string>();
     for (const d of w.marks) {
       marks.add(d.id); const [x, z] = this.xz(d.at); let s = this.spots.get(d.id);
-      if (!s) { s = { d, g: new T.Group(), av: null, disc: new Disc(d.kind === 'pos' && d.r < 5 ? 'ring' : d.kind === 'photo' ? 'scan' : 'wave', d.color, 0.7), x, z, tag: tagEl('tag mark'), born: this.t }; s.tag.style.setProperty('--c', d.color); if (d.kind === 'pos' && d.look && d.r < 60) { s.av = new Avatar(d.look, { quality: 0.6 }); s.av.hologram(d.color, 0.75); s.g.add(s.av.group); } this.scene.add(s.g, s.disc.mesh); this.tags.append(s.tag); this.spots.set(d.id, s); }
-      s.d = d; const html = `${d.name ? `<b>${esc(d.name)}</b>` : ''}${d.sub ? `<s>${esc(d.sub)}</s>` : ''}`; if (s.tag.innerHTML !== html) s.tag.innerHTML = html;
+      if (!s) { s = { d, g: new T.Group(), av: null, disc: new Disc(d.kind === 'pos' && d.r < 5 ? 'ring' : d.kind === 'photo' ? 'scan' : 'wave', d.color, 0.7), x, z, tag: tagEl('tag mark'), born: this.t, screen: null, pic: '' }; s.tag.style.setProperty('--c', d.color); if (d.kind === 'pos' && d.look && d.r < 60) { s.av = new Avatar(d.look, { quality: 0.6 }); s.av.hologram(d.color, 0.75); s.g.add(s.av.group); } this.scene.add(s.g, s.disc.mesh); this.tags.append(s.tag); this.spots.set(d.id, s); }
+      s.d = d; this.still(s, d.cam); const html = `${d.name ? `<b>${esc(d.name)}</b>` : ''}${d.sub ? `<s>${esc(d.sub)}</s>` : ''}`; if (s.tag.innerHTML !== html) s.tag.innerHTML = html;
     }
     for (const [id, s] of this.spots) if (!marks.has(id)) { this.dropSpot(s); this.spots.delete(id); }
     this.set('lines', w.lines.filter((l) => l.pts.length > 1).map((l) => ({ type: 'Feature', properties: { c: l.c, w: l.w, dash: !!l.dash, glow: !!l.glow, o: l.o ?? 1 }, geometry: { type: 'LineString', coordinates: l.pts } }))); if (!w.zone && this.zoneKey) { this.zoneKey = ''; this.zoneShape = null; this.set('mask', []); this.wall.mesh.visible = false; }
   }
-  private drop(a: Actor): void { a.av?.dispose(); a.tag.remove(); a.screen?.dispose(); a.carry?.removeFromParent(); }
+  /** Hangs the photo of a ping over whoever took it. */
+  private still(h: Held, cam: Shots | undefined): void {
+    const key = cam ? `${cam.back ?? ''}|${cam.front ?? ''}` : ''; if (key === h.pic) return; h.pic = key; if (!cam) { if (h.screen?.keep) { h.screen.dispose(); h.screen = null; } return; }
+    void this.photo?.(cam).then((b) => { if (!b) return; if (h.pic !== key) { b.close(); return; } if (!h.screen) { h.screen = new Screen3(); this.scene.add(h.screen.group); } h.screen.keep = true; h.screen.frame(b); }, () => {});
+  }
+  private unfoot(a: Actor): void { a.foot?.dispose(); a.foot = null; if (a.pole) { a.pole.removeFromParent(); (a.pole.material as T.Material).dispose(); a.pole = null; } }
+  private drop(a: Actor): void { a.pic = '-'; this.unfoot(a); a.av?.dispose(); a.tag.remove(); a.screen?.dispose(); a.carry?.removeFromParent(); }
   private dropNode(n: Node): void { n.g.removeFromParent(); n.disc?.dispose(); n.beam?.removeFromParent(); (n.beam?.material as T.Material | undefined)?.dispose(); n.tag?.remove(); }
-  private dropSpot(s: Spot): void { s.av?.dispose(); s.g.removeFromParent(); s.disc.dispose(); s.tag.remove(); }
+  private dropSpot(s: Spot): void { s.pic = '-'; s.screen?.dispose(); s.av?.dispose(); s.g.removeFromParent(); s.disc.dispose(); s.tag.remove(); }
   emote(id: string, x: string): void { const a = this.actors.get(id); if (a) a.emote = { x, until: this.t + 3.6 }; }
   /** Tag effect at a player or at a place. */
   burst(kind: string, id?: string, at?: LngLat): void { const a = id ? this.actors.get(id) : undefined, p = a ? [a.x, a.z] as const : at ? this.xz(at) : null; if (p) burst(this.ps, kind, p[0], this.ground(p[0], p[1]), p[1], this.S); }
-  camera(id: string, b: ImageBitmap): void { const a = this.actors.get(id); if (!a) { b.close(); return; } if (!a.screen) { a.screen = new Screen3(); this.scene.add(a.screen.group); } a.screen.frame(b); }
+  camera(id: string, b: ImageBitmap): void { const a = this.actors.get(id); if (!a) { b.close(); return; } if (!a.screen) { a.screen = new Screen3(); this.scene.add(a.screen.group); } a.screen.keep = false; a.screen.frame(b); }
+  /** Turns the city into glass around you, as far as `r` metres, or back into stone. */
+  xray(r: number | null): void {
+    if (r == null) { if (!this.xr?.on) return; this.xr.stop(); this.solid(true); if (this.before) this.glide(this.before, 1100); this.before = null; return; } if (this.xr?.on) return;
+    if (!this.xr) { this.xr = new Xray(); this.scene.add(this.xr.group); } this.xr.start(r); this.solid(false); this.before = { zoom: this.map.getZoom(), pitch: this.map.getPitch() }; this.goTo(undefined, 17.7, 66); this.setFollow(true); this.city(); setTimeout(() => this.city(), 1100);
+  }
+  private solid(on: boolean): void { for (const [id, k, v] of [['b3d', 'fill-extrusion-opacity', this.look.photo ? 0.5 : 0.9], ['b2d', 'fill-opacity', this.look.photo ? 0.35 : 0.9]] as const) if (this.map.getLayer(id)) this.map.setPaintProperty(id, k, on ? v : 0); }
+  /** Again after the move, because more of the map may have arrived. */
+  private city(): void { const s = this.self(), x = this.xr; if (!s || !x?.on || !this.ready) return; const l = this.map.querySourceFeatures('omt', { sourceLayer: 'building' }); x.build(l, (p) => this.xz([p[0]!, p[1]!]), s.gx, s.gz, (a, b) => this.ground(a, b)); }
   /** Vertices that can be dragged, to draw a free zone. */
   handles(pts: LngLat[], move: (i: number, p: LngLat) => void, tap: (i: number) => void): void {
     if (this.markers.length !== pts.length) { for (const m of this.markers) m.remove(); this.markers = pts.map((p, i) => { const el = tagEl('handle'); el.addEventListener('click', (e) => { e.stopPropagation(); tap(i); }); const k = new Marker({ element: el, draggable: true }).setLngLat(p).addTo(this.map); k.on('drag', () => { const q = k.getLngLat(); move(i, [q.lng, q.lat]); }); return k; }); }
@@ -139,22 +160,30 @@ export class Stage {
     for (const a of this.actors.values()) {
       if (!a.av && budget-- > 0) { a.av = new Avatar(a.b.look, { quality: a.b.self ? 1 : q, through: this.actors.size < 40 }); this.scene.add(a.av.group); } const px = a.x, pz = a.z, k = 1 - Math.exp(-dt * (a.b.self ? 3.2 : 1.7)); a.x += (a.gx - a.x) * k; a.z += (a.gz - a.z) * k; const dx = a.x - px, dz = a.z - pz, v = Math.hypot(dx, dz) / Math.max(dt, 1e-3); a.v += (Math.min(v, 7) - a.v) * Math.min(1, dt * 5);
       const face = a.b.self && this.heading != null ? this.heading : a.v > 0.35 && v > 0.05 ? (Math.atan2(dx, -dz) / D + 360) % 360 : a.b.hdg ?? a.dir; a.dir = turnTo(a.dir, face, 1 - Math.exp(-dt * 6)); if (a.emote && a.emote.until < this.t) a.emote = null; a.step += Math.hypot(dx, dz) / this.S; a.fade = Math.min(1, a.fade + dt * 2.2);
-      const y = this.ground(a.x, a.z) + (a.b.floor ? a.b.floor * 4.2 : 0); a.lift = y; if (a.av) { if (a.b.mood === 'ghost' || a.b.faded) a.av.hologram(a.b.color, a.b.faded ? 0.42 : 0.6); else { a.av.hologram(null); if (a.av.ghost) a.av.ghost.visible = true; a.av.tint(a.b.color, a.b.mood === 'frozen'); } a.av.update(dt, { speed: a.v < 0.22 ? 0 : a.v, ...(a.b.mood && { mood: a.b.mood }), emote: a.emote?.x ?? null }); const l = a.av.look; if (!this.saver && !a.b.faded) { if (l.aura !== 'none') aura(this.ps, l, a.x, y, a.z, this.S, dt, this.t); if (l.trail !== 'none' && a.step > 0.62) { a.step = 0; trail(this.ps, l, a.x - Math.sin(a.dir * D) * 0.3 * this.S, y, a.z + Math.cos(a.dir * D) * 0.3 * this.S, this.S, a.dir * D, a.steps++); } } }
+      const y = this.ground(a.x, a.z) + (a.b.floor ? a.b.floor * 4.2 : 0); a.lift = y; if (a.av) { a.av.xray(a.b.xray ? a.b.color : null); if (a.b.xray) { /* its own look */ } else if (a.b.mood === 'ghost' || a.b.faded) a.av.hologram(a.b.color, a.b.faded ? 0.42 : 0.6); else { a.av.hologram(null); if (a.av.ghost) a.av.ghost.visible = true; a.av.tint(a.b.color, a.b.mood === 'frozen'); } a.av.update(dt, { speed: a.v < 0.22 ? 0 : a.v, ...(a.b.mood && { mood: a.b.mood }), emote: a.emote?.x ?? null }); const l = a.av.look; if (!this.saver && !a.b.faded && !a.b.xray) { if (l.aura !== 'none') aura(this.ps, l, a.x, y, a.z, this.S, dt, this.t); if (l.trail !== 'none' && a.step > 0.62) { a.step = 0; trail(this.ps, l, a.x - Math.sin(a.dir * D) * 0.3 * this.S, y, a.z + Math.cos(a.dir * D) * 0.3 * this.S, this.S, a.dir * D, a.steps++); } } }
     }
     const z = this.world.zone; if (z) { const t = this.world.clock(), s = z.moving && z.next ? mixShape(z.now, z.next, clamp((t - z.at) / Math.max(1, z.endAt - z.at), 0, 1)) : z.now, key = JSON.stringify([s, z.next, z.alert]); if (key !== this.zoneKey && (this.t - this.zoneSent > 0.25 || !this.zoneKey)) { this.zoneKey = key; this.zoneSent = this.t; this.zoneShape = s; this.drawZone(s, z.next); } }
-    this.ps.tick(dt);
+    this.ps.tick(dt); if (this.xr) { const s = this.self(); this.xr.tick(this.t, dt, s?.x ?? 0, s ? this.ground(s.x, s.z) : 0, s?.z ?? 0); }
   }
   private drawZone(s: Shape, next: Shape | null): void {
     const o = outline(s), hole = [...o, o[0]!], n = next ? outline(next) : null; this.set('mask', [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], hole.map((p) => [...p])] } }]); this.wall.shape(o.map((p) => this.xz(p))); this.wall.mesh.visible = true;
     const w = this.world.lines, c = this.look.theme === 'sun' ? '#2f3a33' : '#edebe0'; this.set('lines', [...w, ...(n ? [{ pts: [...n, n[0]!], c, w: 1.8, dash: true } as Line] : [])].filter((l) => l.pts.length > 1).map((l) => ({ type: 'Feature', properties: { c: l.c, w: l.w, dash: !!l.dash, glow: !!l.glow, o: l.o ?? 1 }, geometry: { type: 'LineString', coordinates: l.pts } })));
   }
+  /** Puts a screen over a head, above the name, facing the camera. */
+  private hang(sc: Screen3, x: number, y: number, z: number, head: number, s: number, tilt: T.Quaternion, color: string, vis: boolean): void {
+    const h = sc.keep ? 2.5 : 1.9, up = new T.Vector3(0, (head + 0.78 + h / 2) * s, 0).applyQuaternion(tilt), r = sc.group.scale.x / sc.group.scale.y; sc.tick(this.t, color); sc.group.position.set(x + up.x, y + up.y, z + up.z); sc.group.quaternion.setFromRotationMatrix(this.cam.matrixWorld); sc.group.scale.set(r * h * s, h * s, 1); if (!vis) sc.group.visible = false;
+  }
   private place(): void {
-    const S = this.S, t = this.t, lean = clamp(54 - this.pitch, 0, 54) * D, tilt = new T.Quaternion().setFromAxisAngle(this.right, -lean), yaw = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), sun = this.look.theme === 'sun'; let self: Actor | undefined;
+    const S = this.S, t = this.t, lean = clamp(54 - this.pitch, 0, 54) * D, tilt = new T.Quaternion().setFromAxisAngle(this.right, -lean), yaw = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), sun = this.look.theme === 'sun'; const me = this.self(); let self: Actor | undefined;
     for (const a of this.actors.values()) {
-      const y = a.lift, p = this.project(a.x, y + S, a.z), vis = !!p && p.x > -90 && p.x < this.w + 90 && p.y > -120 && p.y < this.h + 160; if (a.b.self) self = a; const s = S * (a.b.self ? 1.12 : 1) * a.fade;
+      const y = a.lift, p = this.project(a.x, y + S, a.z), hid = !!a.b.xray && !!me && Math.hypot(a.x - me.x, a.z - me.z) > (this.xr?.front ?? 1e9), vis = !hid && !!p && p.x > -90 && p.x < this.w + 90 && p.y > -120 && p.y < this.h + 160; if (a.b.self) self = a; const s = S * (a.b.self ? 1.12 : 1) * a.fade;
       if (a.av) { a.av.group.visible = vis; a.av.group.position.set(a.x, y, a.z); a.av.group.scale.setScalar(s); a.av.group.quaternion.copy(tilt).multiply(yaw.setFromAxisAngle(Y, Math.PI - a.dir * D)); }
       const head = new T.Vector3(0, ((a.av?.height ?? 1.7) + 0.12) * s, 0).applyQuaternion(tilt), h = vis ? this.project(a.x + head.x, y + head.y, a.z + head.z) : null; a.tag.style.display = h ? '' : 'none'; if (h) a.tag.style.transform = `translate3d(${h.x.toFixed(1)}px,${h.y.toFixed(1)}px,0) translate(-50%,-100%)`;
-      if (a.screen) { a.screen.tick(t, a.b.color); const up = new T.Vector3(0, ((a.av?.height ?? 1.7) + 1.15) * s, 0).applyQuaternion(tilt); a.screen.group.position.set(a.x + up.x, y + up.y, a.z + up.z); a.screen.group.quaternion.setFromRotationMatrix(this.cam.matrixWorld); const r = a.screen.group.scale.x / a.screen.group.scale.y; a.screen.group.scale.set(r * 1.7 * s, 1.7 * s, 1); if (!vis) a.screen.group.visible = false; }
+      if (a.b.xray) { // How high they are: a post from the street up to their feet.
+        const g = y - (a.b.floor ? a.b.floor * 4.2 : 0), low = Math.min(g, y); if (!a.foot) { a.foot = new Disc('ring', a.b.color, 0.95); a.pole = new T.Mesh(POLE, new T.MeshBasicMaterial({ color: a.b.color, transparent: true, opacity: 0.85, depthTest: false })); a.pole.frustumCulled = false; a.pole.renderOrder = 3; this.scene.add(a.foot.mesh, a.pole); }
+        a.foot.mesh.visible = vis; a.foot.mesh.position.set(a.x, g + 0.08, a.z); a.foot.set(S * (0.95 + 0.12 * Math.sin(t * 5)), t); a.pole!.visible = vis && Math.abs(y - g) > 0.5; a.pole!.position.set(a.x, low, a.z); a.pole!.scale.set(2.2 * this.mpp, Math.abs(y - g), 2.2 * this.mpp);
+      } else if (a.foot) this.unfoot(a);
+      if (a.screen) this.hang(a.screen, a.x, y, a.z, a.av?.height ?? 1.7, s, tilt, a.b.color, vis);
       if (a.carry) { const up = new T.Vector3(0.45 * s, 0.7 * s + Math.sin(t * 3) * 0.05 * s, 0).applyQuaternion(tilt); a.carry.position.set(a.x + up.x, y + up.y, a.z + up.z); a.carry.scale.setScalar(s * 0.8); a.carry.quaternion.copy(tilt); }
     }
     const show = !!self; this.me.mesh.visible = this.arrow.visible = show; this.accR.mesh.visible = false; this.reach.mesh.visible = show && !!this.world.reach;
@@ -167,7 +196,7 @@ export class Stage {
       if (n.disc) { n.disc.mesh.position.set(n.x, y + 0.06, n.z); n.disc.set(Math.max(d.r, d.k === 'deadzone' || d.k === 'meteor' || d.k === 'nuke' ? 0 : S * 0.5) * grow, t, pr, undefined, undefined, clamp((1.7 * this.mpp) / Math.max(1, d.r), 0.012, 0.12)); }
       if (n.beam) { n.beam.position.set(n.x, y, n.z); const b = ('beam' in sh && sh.beam) || 7; n.beam.scale.set(0.16 * S, b * S * grow, 0.16 * S); } if (n.tag) { const p = this.project(n.x, y + 1.7 * S, n.z); n.tag.style.display = p ? '' : 'none'; if (p) n.tag.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) translate(-50%,-100%)`; }
     }
-    for (const s of this.spots.values()) { const y = this.ground(s.x, s.z), age = t - s.born, d = s.d; s.g.position.set(s.x, y, s.z); s.g.scale.setScalar(S * Math.min(1, age * 3)); s.g.quaternion.copy(tilt).multiply(yaw.setFromAxisAngle(Y, -this.map.getBearing() * D)); s.av?.update(0.03, { mood: 'idle' }); const r = d.r > 5 ? d.r : S * (1 + Math.max(0, 1.4 - age) * 1.6); s.disc.mesh.position.set(s.x, y + 0.06, s.z); s.disc.set(r, t, 0, d.kind === 'noise' ? 0.95 : 0.6, undefined, clamp((1.7 * this.mpp) / r, 0.012, 0.12)); const p = this.project(s.x, y + (s.av ? 1.95 : 0.3) * S, s.z); s.tag.style.display = p ? '' : 'none'; if (p) s.tag.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) translate(-50%,-100%)`; }
+    for (const s of this.spots.values()) { const y = this.ground(s.x, s.z), age = t - s.born, d = s.d; s.g.position.set(s.x, y, s.z); s.g.scale.setScalar(S * Math.min(1, age * 3)); s.g.quaternion.copy(tilt).multiply(yaw.setFromAxisAngle(Y, -this.map.getBearing() * D)); s.av?.update(0.03, { mood: 'idle' }); const r = d.r > 5 ? d.r : S * (1 + Math.max(0, 1.4 - age) * 1.6); s.disc.mesh.position.set(s.x, y + 0.06, s.z); s.disc.set(r, t, 0, d.kind === 'noise' ? 0.95 : 0.6, undefined, clamp((1.7 * this.mpp) / r, 0.012, 0.12)); const p = this.project(s.x, y + (s.av ? 1.95 : 0.3) * S, s.z); s.tag.style.display = p ? '' : 'none'; if (p) s.tag.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) translate(-50%,-100%)`; if (s.screen) this.hang(s.screen, s.x, y, s.z, s.av ? 1.7 : 0.1, S * Math.min(1, age * 3), tilt, d.color, !!p); }
     if (this.wall.mesh.visible) { const z = this.world.zone; this.wall.tick(t, clamp(105 * this.mpp, 10, 2600), z?.alert ? '#ff3d4d' : z?.moving ? '#ffb13d' : sun ? '#4f8f00' : '#c6ff3d', sun ? 1 : 0.95); }
   }
   /** Splits the map's matrix into a real camera, so that light and depth behave like in any 3D scene. */

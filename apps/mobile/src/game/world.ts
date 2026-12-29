@@ -1,5 +1,5 @@
-import { BEACONS, dest, dist, MODES, radiusOf, sureGap, type LngLat, type Obj, type PubPlayer, type Team, type View } from '@sigilo/core';
-import { L, X } from '../lib/i18n.ts';
+import { BEACONS, dest, dist, ITEMS, MODES, radiusOf, sureGap, type LngLat, type Obj, type PubPlayer, type Team, type View } from '@sigilo/core';
+import { L, metres, X } from '../lib/i18n.ts';
 import { gpsInfo } from '../lib/gps.ts';
 import { matchNow } from '../lib/store.ts';
 import { outline, type Body, type Line, type Mark, type Thing, type World } from '../map/stage.ts';
@@ -32,14 +32,15 @@ export function matchWorld(v: View, x: Extra = {}): World {
   const flagOf = (p: PubPlayer): string | undefined => (v.mode2.bomb?.who === p.id ? 'bomb' : p.flag ? (p.team === 'red' ? 'flagblue' : 'flagred') : undefined);
   const mood = (p: PubPlayer): Body['mood'] => (p.status === 'frozen' ? 'frozen' : p.status === 'jailed' ? 'caught' : p.status === 'out' ? 'ghost' : p.status === 'safe' ? 'cheer' : p.team === 'hider' && v.phase === 'playing' && (p.spd ?? 0) < 0.3 ? 'crouch' : 'idle');
   if (mine && me) bodies.push({ id: me.id, at: mine, look: me.look, name: me.name, color: v.me.status === 'out' ? '#9fb0a7' : ME, self: true, hdg: gpsInfo().fix?.hdg ?? me.hdg ?? null, mood: mood({ ...me, status: v.me.status, spd: gpsInfo().fix?.spd ?? 0 }), ...(flagOf(me) && { carry: flagOf(me)! }) });
+  const xr = v.me.fx.some((f) => f.k === 'xray' && f.until > now);
   if (!blind) for (const p of v.players) {
-    if (p.id === v.me.id || !p.at) continue; const c = flagOf(p), lost = p.q === 'lost' || !p.online;
-    bodies.push({ id: p.id, at: p.at, look: p.look, name: p.name, color: colorOf(v, p), hdg: p.hdg ?? null, mood: mood(p), floor: v.cfg.altitude ? p.floor ?? null : null, ...(lost && { sub: L('sin señal', 'no signal'), faded: true }), ...(c && { carry: c }), ...(p.role === 'vip' ? { badge: 'VIP' } : v.mode === 'assassin' && v.me.mode.target === p.id ? { badge: L('objetivo', 'target') } : p.role === 'operator' ? { badge: 'OP' } : {}) });
+    if (p.id === v.me.id || !p.at) continue; const c = flagOf(p), lost = p.q === 'lost' || !p.online, far = mine ? dist(mine, p.at) : 1e9, bones = xr && isFoe(v, p) && p.status === 'active' && far < ITEMS.xray.r! * 1.25;
+    bodies.push({ id: p.id, at: p.at, look: p.look, name: p.name, color: colorOf(v, p), hdg: p.hdg ?? null, mood: mood(p), floor: v.cfg.altitude ? p.floor ?? null : null, ...(lost && { sub: L('sin señal', 'no signal'), faded: true }), ...(bones && { xray: true, sub: metres(far) }), ...(c && { carry: c }), ...(p.role === 'vip' ? { badge: 'VIP' } : v.mode === 'assassin' && v.me.mode.target === p.id ? { badge: L('objetivo', 'target') } : p.role === 'operator' ? { badge: 'OP' } : {}) });
   }
   for (const q of v.pings) {
     const p = v.players.find((a) => a.id === q.who), old = Math.max(0, now - q.t + q.age) / 1000, c = q.k === 'pos' ? (p ? colorOf(v, p) : v.me.team === 'hider' ? TEAM_COLOR.hunter : v.me.team === 'solo' ? BONE : TEAM_COLOR.hider) : q.k === 'photo' ? BONE : AMBER;
     // A ghost's echo has to look exactly like a real noise.
-    marks.push({ id: q.id, kind: q.k === 'echo' ? 'noise' : q.k, at: q.at, r: q.r, color: c, sub: q.k === 'noise' || q.k === 'echo' ? L('ruido', 'noise') : old < 5 ? L('ahora', 'now') : old < 90 ? L(`hace ${Math.round(old / 5) * 5} s`, `${Math.round(old / 5) * 5} s ago`) : L(`hace ${Math.round(old / 60)} min`, `${Math.round(old / 60)} min ago`), ...(p && { look: p.look, name: p.name }) });
+    marks.push({ id: q.id, kind: q.k === 'echo' ? 'noise' : q.k, at: q.at, r: q.r, color: c, sub: q.k === 'noise' || q.k === 'echo' ? L('ruido', 'noise') : old < 5 ? L('ahora', 'now') : old < 90 ? L(`hace ${Math.round(old / 5) * 5} s`, `${Math.round(old / 5) * 5} s ago`) : L(`hace ${Math.round(old / 60)} min`, `${Math.round(old / 60)} min ago`), ...(p && { look: p.look, name: p.name }), ...(q.cam && { cam: q.cam }) });
   }
   for (const o of v.objs) {
     if (o.k === 'flag' && o.who) continue; const t = label(o, v), team = o.k === 'flag' ? (o.team === 'red' ? 'flagred' : 'flagblue') : undefined;

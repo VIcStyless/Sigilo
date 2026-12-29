@@ -5,6 +5,7 @@ import { decodeScan, lighter, type Scan } from '../scan/format.ts';
 import { addBack, addBody, addHead, buildBody, HEAD, NECK, SHAPES } from './body.ts';
 import { CHIN, EYES } from '../scan/head.ts';
 import { B, BONES, Model, setDetail, type BoneName } from './kit.ts';
+import { boneMat, skeleton } from './xray.ts';
 
 export type Mood = 'idle' | 'frozen' | 'caught' | 'ghost' | 'cheer' | 'crouch';
 export interface Move { speed?: number; mood?: Mood; emote?: string | null }
@@ -87,10 +88,16 @@ export class Avatar {
   private fetchScan(): void { const id = this.look.scan; if (id) void getScan(id).then((s) => { if (s && this.alive && this.look.scan === id) { this.swap(geometry(this.look, this.q, s)); this.shape(); } }); }
   /** A faint silhouette where buildings cover the character. */
   private setThrough(): void { if (!this.through || this.ghost) return; // Drawn before the bodies, so that only buildings and hills can uncover it.
-    const m = new T.MeshBasicMaterial({ color: '#c6ff3d', opacity: 0.45, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, depthFunc: T.GreaterDepth, depthWrite: false }); this.ghost = new T.SkinnedMesh(this.mesh.geometry, m); this.ghost.frustumCulled = false; this.ghost.bind(this.mesh.skeleton, this.mesh.bindMatrix); this.ghost.renderOrder = -1; this.mesh.add(this.ghost); }
+    const m = new T.MeshBasicMaterial({ color: '#c6ff3d', opacity: 0.45, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, depthFunc: T.GreaterDepth, depthWrite: false }); this.ghost = new T.SkinnedMesh(this.mesh.geometry, m); this.ghost.frustumCulled = false; this.ghost.bind(this.mesh.skeleton, this.mesh.bindMatrix); this.ghost.renderOrder = -1; this.mesh.add(this.ghost); }
   tint(rim: string, frozen = false): void { const u = this.uniforms; u.uRim.value.set(rim); u.uTintK.value = frozen ? 0.72 : 0; if (this.ghost) (this.ghost.material as T.MeshBasicMaterial).color.set(rim); }
   /** Turns into a hologram, or back into flesh. */
   hologram(c: string | null, alpha = 0.6): void { if (!c) { if (this.holo) { this.mesh.material = [this.mat, glowMat]; this.holo.dispose(); this.holo = null; } return; } if (!this.holo) this.holo = holoMat(c, alpha); this.holo.color.set(c); this.holo.opacity = alpha; this.mesh.material = this.holo; if (this.ghost) this.ghost.visible = false; }
+  private inner: T.SkinnedMesh | null = null;
+  /** Only an outline with the bones inside, or back to normal. */
+  xray(c: string | null): void {
+    if (!c) { this.inner?.removeFromParent(); this.inner = null; return; } this.hologram(c, 0.95);
+    if (!this.inner) { this.inner = new T.SkinnedMesh(skeleton(this.look.scan && this.look.scanK === 'body' ? 0.62 : SHAPES[this.look.body]?.hd ?? 1), boneMat); this.inner.frustumCulled = false; this.inner.bind(this.mesh.skeleton, this.mesh.bindMatrix); this.mesh.add(this.inner); }
+  }
   dispose(): void { this.alive = false; this.mat.dispose(); this.holo?.dispose(); if (this.ghost) (this.ghost.material as T.Material).dispose(); this.mesh.skeleton.dispose(); this.group.removeFromParent(); }
 
   private set(b: BoneName, x: number, y = 0, z = 0): void { this.goal[b].setFromEuler(E.set(x, y, z)); }

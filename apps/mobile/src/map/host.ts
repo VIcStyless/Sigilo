@@ -1,6 +1,7 @@
 import type { LngLat } from '@sigilo/core';
 import { load, save } from '../lib/native.ts';
 import { getLang } from '../lib/i18n.ts';
+import { picture } from '../lib/shots.ts';
 import type { Prefs } from '../lib/store.ts';
 import { Stage } from './stage.ts';
 import type { MapLook } from './style.ts';
@@ -13,7 +14,7 @@ export const stage = (): Stage | null => s;
 export function withStage(f: (s: Stage) => void): void { if (s) f(s); else waiting.push(f); }
 export const lookOf = (p: Prefs): MapLook => ({ theme: p.theme, buildings: p.map3d, relief: p.relief, photo: p.photo, lang: getLang() });
 export function mountStage(box: HTMLElement, p: Prefs): () => void {
-  s = new Stage(box, lookOf(p), DEMO); s.saver = p.saver; s.calm = p.calm; for (const f of waiting.splice(0)) f(s);
+  s = new Stage(box, lookOf(p), DEMO); s.saver = p.saver; s.calm = p.calm; s.photo = picture; for (const f of waiting.splice(0)) f(s);
   if (import.meta.env.DEV) (window as unknown as { __stage: Stage }).__stage = s;
   return () => { s?.destroy(); s = null; };
 }

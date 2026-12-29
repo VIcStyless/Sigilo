@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { EVENTS, LIMITS, type Challenge, type ChatInfo, type Community, type Ev, type FriendRow, type Me, type ModeId, type Msg, type Person, type Reward, type Said, type SayTo, type ToClient, type Tone, type View } from '@sigilo/core';
+import { EVENTS, LIMITS, type Challenge, type ChatInfo, type Community, type Ev, type FriendRow, type Me, type ModeId, type Msg, type Person, type Reward, type Said, type SayTo, type Shots, type ToClient, type Tone, type View } from '@sigilo/core';
 import { errText, getLang, L, setLang } from './i18n.ts';
 import { buzz, hush, load, save, setFeel, speak } from './native.ts';
 import { api, ApiError, connect, disconnect, get, newId, onMessage, onState, post, send, serverNow, setToken, upload, whenLoggedOut } from './net.ts';
@@ -11,6 +11,8 @@ export type Screen =
   | { k: 'feedback'; tab?: 'bug' | 'idea' } | { k: 'friends' } | { k: 'admin' } | { k: 'history' } | { k: 'awards' } | { k: 'top' } | { k: 'privacy' } | { k: 'qr' };
 export interface Toast { id: number; x: string; tone: Tone; act?: { x: string; f: () => void } }
 export interface Line { id: number; t: number; x: string; tone: Tone; at?: [number, number]; who?: string }
+/** The photo of a ping. `t` is when the ping fired and `at` when the photo arrived, both in match time. */
+export interface ShotIn { ping: string; t: number; at?: number; who?: string; cam: Shots }
 export interface ChallengeRow extends Challenge { n: number; done: boolean }
 export interface Challenges { day: ChallengeRow[]; week: ChallengeRow[]; dayEnds: number; weekEnds: number }
 export interface Prefs { theme: 'night' | 'sun'; volume: number; feel: boolean; voice: boolean; map3d: boolean; follow: boolean; saver: boolean; relief: boolean; photo: boolean; weather: boolean; big: boolean; calm: boolean; hiddenTips: string[] }
@@ -20,12 +22,12 @@ export interface State {
   boot: 'load' | 'out' | 'in' | 'old'; conf: { ai: boolean; google: boolean; notice: string | null }; live: boolean;
   me: Me | null; friends: FriendRow[]; chats: ChatInfo[]; comms: Community[]; ch: Challenges | null; prefs: Prefs;
   tab: Tab; stack: Screen[]; toasts: Toast[]; banner: { id: number; x: string; tone: Tone } | null; invite: { by: Person; code: string; mode: ModeId } | null; pending: { join?: string; comm?: string; who?: string };
-  view: View | null; clock: { mt: number; rt: number; run: boolean }; track: string | null; feed: Line[]; said: Said[]; heard: number; reward: Reward | null; cams: Record<string, boolean>; emotes: Record<string, { x: string; t: number }>; pocket: boolean; coins: { id: number; n: number }[];
+  view: View | null; clock: { mt: number; rt: number; run: boolean }; track: string | null; feed: Line[]; said: Said[]; heard: number; reward: Reward | null; cams: Record<string, boolean>; emotes: Record<string, { x: string; t: number }>; pocket: boolean; coins: { id: number; n: number }[]; shots: (ShotIn & { at: number })[];
   msgs: Record<string, Msg[]>; more: Record<string, boolean>; typing: Record<string, Record<string, number>>;
 }
 export const useStore = create<State>()(() => ({
   boot: 'load', conf: { ai: false, google: false, notice: null }, live: false, me: null, friends: [], chats: [], comms: [], ch: null, prefs: PREFS, tab: 'play', stack: [], toasts: [], banner: null, invite: null, pending: {},
-  view: null, clock: { mt: 0, rt: 0, run: false }, track: null, feed: [], said: [], heard: 0, reward: null, cams: {}, emotes: {}, pocket: false, coins: [], msgs: {}, more: {}, typing: {},
+  view: null, clock: { mt: 0, rt: 0, run: false }, track: null, feed: [], said: [], heard: 0, reward: null, cams: {}, emotes: {}, pocket: false, coins: [], shots: [], msgs: {}, more: {}, typing: {},
 }));
 const set = useStore.setState, S = useStore.getState;
 let n = 1;
@@ -57,6 +59,7 @@ function onEvent(e: Ev): void {
   if (d.show === 'toast' && (e.k !== 'opened' || about)) toast(x, tone);
   if (d.show === 'banner') { const id = n++; set({ banner: { id, x, tone } }); setTimeout(() => set((s) => (s.banner?.id === id ? { banner: null } : {})), 3600); }
   if (e.k === 'coin' || e.k === 'core') { const id = n++; set((s) => ({ coins: [...s.coins.slice(-5), { id, n: e.n ?? 0 }] })); setTimeout(() => set((s) => ({ coins: s.coins.filter((c) => c.id !== id) })), 1400); }
+  if (e.k === 'snapIn' && e.cam && e.x) { const q = v.pings.find((p) => p.id === e.x), one = { ping: e.x, t: q?.t ?? e.t, at: e.t, cam: e.cam, ...(e.a && { who: e.a }) }; set((s) => ({ shots: [...s.shots.filter((p) => p.ping !== one.ping).slice(-79), one] })); }
   if (d.sfx) play(d.sfx); if (d.hap) buzz(d.hap); if (d.say && (S().prefs.voice || S().pocket)) speak(x, getLang());
 }
 const upsert = (l: Msg[] | undefined, m: Msg): Msg[] => { if (!l) return [m]; const i = l.findIndex((q) => q.id === m.id || (!!q.cid && q.cid === m.cid)); if (i < 0) return [...l, m].sort((a, b) => a.id - b.id); const c = [...l]; c[i] = m; return c; };
@@ -64,18 +67,18 @@ export const openChat = (): string | null => { const t = S().stack.at(-1); retur
 
 function handle(m: ToClient): void {
   switch (m.k) {
-    case 'joined': set((s) => ({ track: m.track, feed: s.view?.id === m.id ? s.feed : [], said: s.view?.id === m.id ? s.said : [], heard: 0, reward: null })); break;
+    case 'joined': set((s) => ({ track: m.track, feed: s.view?.id === m.id ? s.feed : [], said: s.view?.id === m.id ? s.said : [], shots: s.view?.id === m.id ? s.shots : [], heard: 0, reward: null })); break;
     case 'view': {
       if (m.full) set({ view: m.full, clock: { mt: m.mt, rt: m.rt, run: m.run } });
       else set((s) => {
         if (!s.view || !m.d) return {}; const { set: ch, del, ...rest } = m.d, was = s.view.phase; let players = s.view.players;
         if (del?.length) players = players.filter((p) => !del.includes(p.id));
         if (ch?.length) { players = [...players]; for (const p of ch) { const i = players.findIndex((q) => q.id === p.id); if (i < 0) players.push(p); else players[i] = p.look === undefined ? { ...p, look: players[i]!.look } : p; } }
-        return { view: { ...s.view, ...rest, players }, clock: { mt: m.mt, rt: m.rt, run: m.run }, ...(was === 'ended' && rest.phase === 'lobby' && { reward: null, feed: [] }) };
+        return { view: { ...s.view, ...rest, players }, clock: { mt: m.mt, rt: m.rt, run: m.run }, ...(was === 'ended' && rest.phase === 'lobby' && { reward: null, feed: [], shots: [] }) };
       });
       break;
     }
-    case 'gone': set({ view: null, track: null, cams: {}, pocket: false, reward: null, feed: [], said: [] }); hush(); if (m.why === 'kicked') toast(L('Ya no estás en esa sala.', 'You are no longer in that room.'), 'warn'); else if (m.why === 'closed') toast(L('La sala se ha cerrado.', 'The room was closed.')); break;
+    case 'gone': set({ view: null, track: null, cams: {}, pocket: false, reward: null, feed: [], said: [], shots: [] }); hush(); if (m.why === 'kicked') toast(L('Ya no estás en esa sala.', 'You are no longer in that room.'), 'warn'); else if (m.why === 'closed') toast(L('La sala se ha cerrado.', 'The room was closed.')); break;
     case 'ev': for (const e of m.e) onEvent(e); break;
     case 'said': { const mine = S().me?.id, blocked = new Set(S().friends.filter((f) => f.s === 'blocked').map((f) => f.p.id)), fresh = m.m.filter((x) => !blocked.has(x.by)); set((s) => { const l = [...s.said]; for (const x of fresh) { const i = l.findIndex((q) => q.id === x.id || (q.cid && q.cid === x.cid && q.by === x.by)); if (i < 0) l.push(x); else l[i] = x; } return { said: l.slice(-300) }; }); if (m.m.length === 1 && fresh[0] && fresh[0].by !== mine) { play('tick'); if (fresh[0].media) walkie(fresh[0].media); else if (S().pocket) speak(`${nameOf(fresh[0].by)}: ${fresh[0].x}`, getLang()); } break; }
     case 'emote': set((s) => ({ emotes: { ...s.emotes, [m.who]: { x: m.x, t: Date.now() } } })); break;
