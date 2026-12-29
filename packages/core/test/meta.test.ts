@@ -54,7 +54,14 @@ describe('progress', () => {
 describe('guide', () => {
   it.each([
     ['¿cómo capturo a alguien?', 'es', 'help.tag'], ['mi gps salta todo el rato', 'es', 'help.gps'], ['puedo dar puntos a un amigo', 'es', 'help.give'], ['reglas de infección', 'es', 'mode.infection'], ['qué hace el camuflaje', 'es', 'item.camo'],
-    ['cómo borro mi cuenta', 'es', 'help.privacy'], ['how do i play bomb', 'en', 'mode.bomb'], ['i was eliminated what now', 'en', 'help.ghost'], ['is someone on another floor taggable', 'en', 'help.floor'], ['cost of the nuke orbital pulse', 'en', 'item.nuke'], ['me he quedado sin cobertura', 'es', 'help.leave'],
+    ['cómo borro mi cuenta', 'es', 'help.account'], ['qué datos guardáis de mí', 'es', 'help.privacy'], ['how do i play bomb', 'en', 'mode.bomb'], ['i was eliminated what now', 'en', 'help.ghost'], ['is someone on another floor taggable', 'en', 'help.floor'], ['cost of the nuke orbital pulse', 'en', 'item.nuke'], ['me he quedado sin cobertura', 'es', 'help.leave'],
   ] as const)('answers “%s”', (q, lang, id) => { expect(lookup(q, lang, 3).map((h) => h.card.id)).toContain(id); });
+  it.each([
+    ['¿Qué pasa si salgo de la zona?', 'es', 'zone'], ['me he salido del círculo', 'es', 'zone'], ['¿Cómo capturo a alguien?', 'es', 'tag'], ['no me deja pillarle', 'es', 'notag'], ['¿Cada cuánto se ve mi posición?', 'es', 'ping'], ['¿Quién me ve en el mapa?', 'es', 'seen'],
+    ['¿Cómo consigo monedas?', 'es', 'earn'], ['¿Para qué sirven los núcleos?', 'es', 'credits'], ['¿Cómo invito a mis amigos?', 'es', 'invite'], ['se me va el GPS', 'es', 'gps'], ['gasta mucha batería', 'es', 'battery'], ['¿Cómo borro mi cuenta?', 'es', 'account'], ['¿Puedo jugar con la pantalla apagada?', 'es', 'pocket'],
+    ['¿Cómo me escaneo?', 'es', 'scan'], ['¿Cómo denuncio a alguien?', 'es', 'report'], ['¿Cuánta gente puede jugar?', 'es', 'invite'], ['¿Se puede jugar solo?', 'es', 'bots'], ['¿Qué son los rayos X?', 'es', 'xray'], ['¿Me graban?', 'es', 'pov'], ['¿Cómo veo la repetición?', 'es', 'replay'], ['¿Qué pasa si se va el anfitrión?', 'es', 'leave'],
+    ['me han pillado y no es verdad', 'es', 'dispute'], ['¿Cómo doy créditos a un amigo?', 'es', 'give'], ['¿es gratis?', 'es', 'free'], ['What happens if I leave the zone?', 'en', 'zone'], ['How do I catch someone?', 'en', 'tag'], ['How do I get coins?', 'en', 'earn'], ['Can I play with the screen off?', 'en', 'pocket'],
+    ['How do I delete my account?', 'en', 'account'], ['who can see me', 'en', 'seen'], ['How do I report a player?', 'en', 'report'], ['how much does it cost', 'en', 'free'],
+  ] as const)('puts the right card first for “%s”', (q, lang, id) => { expect(lookup(q, lang, 1)[0]?.card.id).toBe(`help.${id}`); });
   it('finds every mode by name', () => { for (const m of MODE_IDS) for (const l of ['es', 'en'] as const) expect(lookup(MODES[m].name[l], l, 3).map((h) => h.card.id), `${m} ${l}`).toContain(`mode.${m}`); });
 });
