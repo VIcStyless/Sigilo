@@ -1,0 +1,38 @@
+name: iPhone
+on:
+  push:
+    branches: [main]
+    paths: ['apps/mobile/ios/**', 'packages/tracker/**', 'apps/mobile/src/lib/**', 'apps/mobile/capacitor.config.ts', 'apps/mobile/package.json', 'scripts/apple.sh', 'e2e/ios/**', '.github/workflows/iphone.yml']
+  pull_request:
+    paths: ['apps/mobile/ios/**', 'packages/tracker/ios/**', 'e2e/ios/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+
+jobs:
+  match:
+    name: A match in the simulator
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: sh scripts/apple.sh
+      - name: Tracker tests
+        run: |
+          ID=$(xcrun simctl list devices available -j | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices; console.log(Object.keys(d).filter((k) => /iOS/.test(k)).flatMap((k) => d[k]).filter((x) => /^iPhone/.test(x.name)).at(-1).udid)')
+          cd packages/tracker && xcodebuild -list && xcodebuild test -quiet -scheme SigiloTracker -destination "id=$ID" -derivedDataPath .build/xcode
+      - run: brew install --quiet xcodegen
+      - name: A match in the simulator
+        run: sh e2e/ios/run.sh shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: iphone, path: shots, if-no-files-found: ignore }
