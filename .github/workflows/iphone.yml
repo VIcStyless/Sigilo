@@ -2,7 +2,7 @@ name: iPhone
 on:
   push:
     branches: [main]
-    paths: ['apps/mobile/ios/**', 'packages/tracker/**', 'apps/mobile/src/lib/**', 'apps/mobile/capacitor.config.ts', 'apps/mobile/package.json', 'scripts/apple.sh', 'e2e/ios/**', '.github/workflows/iphone.yml']
+    paths: ['apps/mobile/ios/**', 'packages/tracker/ios/**', 'packages/tracker/src/**', 'apps/mobile/capacitor.config.ts', 'scripts/apple.sh', 'e2e/ios/**', '.github/workflows/iphone.yml']
   pull_request:
     paths: ['apps/mobile/ios/**', 'packages/tracker/ios/**', 'e2e/ios/**']
   workflow_dispatch:
@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # Some of GitHub's Macs start with an older one.
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
       - run: sh scripts/apple.sh
       - name: Tracker tests
         run: |

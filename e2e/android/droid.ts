@@ -47,6 +47,9 @@ export function road(from: number, to: number): { on: boolean } {
   return { get on() { return on; }, set on(x) { on = x; if (!x) for (const s of live) s.destroy(); } };
 }
 
+/** A test that hangs says nothing. After this long it shows what was going on in the phone, and ends. */
+export const limit = (min: number, out: string): void => { setTimeout(() => void (async () => { console.log(`FAIL  still going after ${min} minutes`); await shot(`${out}/stuck.png`).catch(() => {}); console.log((await sh("logcat -d -t 500 '*:W'")).slice(-12_000)); process.exit(1); })(), min * 60_000).unref(); };
+
 let bad = 0;
 export const ok = (x: unknown, what: string, more: unknown = ''): boolean => { console.log(`${x ? '  ok ' : 'FAIL '} ${what}`, more); if (!x) bad++; return !!x; };
 export const done = (): never => { console.log(bad ? `${bad} failed` : 'all ok'); process.exit(bad ? 1 : 0); };

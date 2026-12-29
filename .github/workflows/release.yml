@@ -10,12 +10,16 @@ permissions:
   contents: write
 env:
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+  GH_TOKEN: ${{ github.token }}
   TAG: ${{ inputs.tag || github.event.release.tag_name }}
 jobs:
+  # GitHub sometimes has no Mac to spare and gives up after a quarter of an hour. Two kinds are asked for and one is enough.
   iphone:
     name: Sigilo.ipa
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
         with: { ref: '${{ inputs.tag || github.event.release.tag_name }}' }
@@ -23,6 +27,17 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # Some of GitHub's Macs start with an older one.
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
       - run: sh scripts/apple.sh release
-      - run: gh release upload "$TAG" apps/mobile/ios/App/build/Sigilo.ipa --clobber
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx Sigilo.ipa || gh release upload "$TAG" apps/mobile/ios/App/build/Sigilo.ipa
+  check:
+    name: Everything is there
+    needs: iphone
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | tee names
+          grep -qx Sigilo.apk names && grep -qx Sigilo.ipa names

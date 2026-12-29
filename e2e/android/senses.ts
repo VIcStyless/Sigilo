@@ -1,8 +1,8 @@
 // The rest of the phone in the emulator: cameras, microphone, compass, voice, notifications with the app closed and how smooth it runs.
 import { BASE, befriend, Phone } from '../../apps/server/test/kit.ts';
-import { adb, device, done, fix, fresh, MAIN, notes, ok, page, PKG, sh, shot, sleep, slow, tap } from './droid.ts';
+import { adb, device, done, fix, fresh, limit, MAIN, notes, ok, page, PKG, sh, shot, sleep, slow, tap } from './droid.ts';
 
-const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787';
+const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787'; limit(slow > 1 ? 6 : 4, OUT);
 await adb('reverse', 'tcp:8787', 'tcp:8787'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 600000');
 await fresh(); await fix(BASE[0], BASE[1]); await sleep(2500); await sh(`am start -W -n ${MAIN}`);
 let d = await device(), p = await page(d);

@@ -3,9 +3,9 @@
 // Needs an emulator, the test build installed (sh scripts/droid.sh) and a local server on port 8787.
 import { dist } from '../../packages/core/src/index.ts';
 import { BASE, Phone } from '../../apps/server/test/kit.ts';
-import { adb, device, done, fix, fresh, MAIN, notes, ok, page, PKG, road, service, sh, shot, sleep, slow, tap } from './droid.ts';
+import { adb, device, done, fix, fresh, limit, MAIN, notes, ok, page, PKG, road, service, sh, shot, sleep, slow, tap } from './droid.ts';
 
-const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787', t0 = Date.now(), step = (x: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${x}`);
+const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787', t0 = Date.now(), step = (x: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${x}`); limit(slow > 1 ? 10 : 6, OUT);
 let at: [number, number] = [BASE[0], BASE[1]], walk = true;
 const feed = setInterval(() => { if (walk) at = [at[0], at[1] + 1.2e-5]; void fix(at[0], at[1], 70, walk ? 1.33 : 0); }, 1000); feed.unref();
 
