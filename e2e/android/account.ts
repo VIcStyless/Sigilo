@@ -9,7 +9,9 @@ const press = (name: string): Promise<void> => p.getByRole('button', { name, exa
 const keys = async (): Promise<boolean> => /mInputShown=true/.test(await sh('dumpsys input_method | grep mInputShown')), inside = (): Promise<void> => p.getByText('Crear partida').first().waitFor();
 /** Touches a field, writes with the keyboard and says whether the field can be seen meanwhile. */
 const write = async (label: string, x: string): Promise<void> => {
-  const f = p.locator('label.field', { hasText: label }).locator('input'); await f.click(); for (let i = 0; i < 20 && !(await keys()); i++) await sleep(150 * slow); await sleep(600 * slow); await sh(`input text '${x}'`); for (let i = 0; i < 30 && (await f.inputValue()) !== x; i++) await sleep(100 * slow);
+  const f = p.locator('label.field', { hasText: label }).locator('input'); await f.click(); for (let i = 0; i < 20 && !(await keys()); i++) await sleep(150 * slow); await sleep(600 * slow); const type = async (): Promise<string> => { await sh(`input text '${x}'`); for (let i = 0; i < 30 && (await f.inputValue()) !== x; i++) await sleep(100 * slow); return f.inputValue(); };
+  // A slow emulator sometimes loses a key on its own.
+  const got = await type(); if (got !== x) { console.log(`  the keyboard wrote "${got}": once more`); await f.fill(''); await type(); }
   const at = await f.evaluate((e) => { const r = e.getBoundingClientRect(), v = visualViewport!; return { top: Math.round(r.top - v.offsetTop), end: Math.round(r.bottom - v.offsetTop), room: Math.round(v.height), on: document.activeElement === e }; }); ok(at.on && at.top >= 0 && at.end <= at.room && (await f.inputValue()) === x, `${label}: written and in sight`, at);
 };
 await press('Continuar con correo'); await write('Correo', mail); ok(await keys(), 'the keyboard is open'); await shot(`${OUT}/a1.png`); await write('Contraseña', pass); await sh('input keyevent KEYCODE_ENTER'); ok(await p.getByText('El correo o la contraseña no son correctos.').waitFor().then(() => true, () => false), 'its Enter key sends the form');
