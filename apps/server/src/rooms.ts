@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
-import { addPlayed, BIN, starterLook, Bots, center, challengeGain, challengeKeys, challengesFor, counts, dist, levelOf, Match, MODES, zoneAt, type Act, type ActResult, type Ev, type LngLat, type MatchState, type ModeId, type Played, type RawFix, type ReplayData, type Reward, type Said, type SayTo, type Shape, type ToClient, type TrackReply, type View, type ViewPatch } from '@sigilo/core';
+import { addPlayed, BIN, starterLook, Bots, center, challengeGain, challengeKeys, challengesFor, counts, dist, EVENTS, levelOf, Match, MODES, zoneAt, type Act, type ActResult, type Ev, type Haptic, type LngLat, type MatchState, type ModeId, type Played, type RawFix, type ReplayData, type Reward, type Said, type SayTo, type Shape, type ToClient, type TrackReply, type View, type ViewPatch } from '@sigilo/core';
 import type { Db } from './db.ts';
+import { geoid } from './geoid.ts';
 import type { Conn, Hub } from './hub.ts';
 import type { Users } from './users.ts';
 import { clip, code, id, Oops, same, sign } from './util.ts';
@@ -9,6 +10,8 @@ const MIN = 60_000, HOUR = 60 * MIN, CORES_PER_DAY = 500;
 export class Room {
   readonly m: Match; bots: Bots | null = null; practice = false;
   said: Said[] = []; evs: Ev[] = []; zones: { at: number; shape: Shape }[] = []; cams = new Map<string, boolean>(); track = new Map<string, number>();
+  /** warnings waiting for phones in a pocket, and the ping each one has been warned about */
+  says = new Map<string, { n: number; t: number; x: string; hap: Haptic | undefined }[]>(); told = new Map<string, number>(); sayN = 0;
   saved = 0; savedTracks = 0; idle = 0; settled = 0; flushAt: NodeJS.Timeout | null = null; seq = 0; story: string | null = null;
   constructor(m: Match) { this.m = m; }
   get ref(): string { return `${this.m.s.id}-${this.m.s.round}`; }
@@ -83,16 +86,20 @@ export class Rooms {
     for (const p of m.list((q) => !q.bot)) this.hub.announce(p.id);
     return res;
   }
-  fixes(uid: string, f: RawFix[], now = Date.now()): void { const r = this.room(uid); if (!r) return; r.idle = now; let any = false; for (const x of f.sort((a, b) => a.t - b.t)) any = r.m.fix(uid, x, now) || any; if (any && r.m.s.phase === 'lobby') this.soon(r, 400); }
+  fixes(uid: string, f: RawFix[], now = Date.now()): void { const r = this.room(uid); if (!r) return; r.idle = now; let any = false; for (const x of f.sort((a, b) => a.t - b.t)) any = r.m.fix(uid, x.ell && x.alt != null ? { ...x, alt: x.alt - geoid(x.lat, x.lng) } : x, now) || any; if (any && r.m.s.phase === 'lobby') this.soon(r, 400); }
   /** Positions sent by the phone's own service, with the app closed or the screen off. */
-  tracker(key: string, f: RawFix[]): TrackReply {
+  tracker(key: string, f: RawFix[], heard = 0): TrackReply {
     const [uid = '', mid = '', mac = ''] = key.split('.'); if (!same(mac, sign(this.key, `${uid}.${mid}`))) throw new Oops(401, 'auth');
-    const r = this.byId.get(mid), p = r?.m.p(uid), now = Date.now(); if (!r || !p || p.left || this.of.get(uid) !== mid || r.m.s.phase === 'ended') return { on: false, every: 0 };
+    const r = this.byId.get(mid), p = r?.m.p(uid), now = Date.now(); if (!r || !p || p.left || this.of.get(uid) !== mid || r.m.s.phase === 'ended') return { on: false, every: 0, now };
     r.track.set(uid, now); this.fixes(uid, f, now);
     const s = r.m.s, next = s.nextPing ? s.nextPing - r.m.now : Infinity, lang = this.users.find(uid)?.lang ?? 'es', left = s.phase === 'hiding' ? s.huntAt - r.m.now : s.endsAt ? s.endsAt - r.m.now : 0, clock = left > 0 ? `${Math.floor(left / MIN)}:${String(Math.floor((left % MIN) / 1000)).padStart(2, '0')}` : '';
     const note = s.phase === 'lobby' ? (lang === 'es' ? 'En la sala, esperando' : 'In the room, waiting') : s.phase === 'hiding' ? (!clock ? (lang === 'es' ? 'Empieza la caza' : 'The hunt begins') : lang === 'es' ? `Empieza la caza en ${clock}` : `Hunt starts in ${clock}`) : p.out != null ? (lang === 'es' ? 'Estás fuera de la zona' : 'You are outside the zone') : `${MODES[s.mode].name[lang]}${clock ? ` · ${clock}` : ''}`;
-    return { on: true, every: s.phase === 'lobby' || p.status === 'out' ? 8 : next < 14_000 || p.out != null ? 1 : 3, ...(Number.isFinite(next) && { ping: Math.max(0, Math.round(next / 1000)) }), note };
+    // Ten seconds before a ping the phone buzzes in the pocket: time to stop, hide or change place.
+    if (s.phase === 'playing' && p.status !== 'out' && next > 0 && next <= 10_500 && r.told.get(uid) !== s.nextPing) { r.told.set(uid, s.nextPing); this.tell(r, uid, lang === 'es' ? 'Ping en 10 segundos' : 'Ping in 10 seconds', 'double', now); }
+    const say = (r.says.get(uid) ?? []).filter((x) => x.n > heard && now - x.t < 25_000).map(({ n, x, hap }) => ({ n, x, ...(hap && { hap }) }));
+    return { on: true, every: s.phase === 'lobby' || p.status === 'out' ? 8 : next < 14_000 || p.out != null ? 1 : 3, now, ...(Number.isFinite(next) && { ping: Math.max(0, Math.round(next / 1000)) }), note, ...(say.length && { say }) };
   }
+  private tell(r: Room, uid: string, x: string, hap: Haptic | undefined, t: number): void { const l = r.says.get(uid) ?? []; r.sayN = Math.max(t, r.sayN + 1); l.push({ n: r.sayN, t, x, hap }); r.says.set(uid, l.slice(-12)); }
   say(uid: string, m: { cid: string; to: SayTo; x: string; media?: string; dur?: number }): string | null {
     const r = this.room(uid), p = r?.m.p(uid); if (!r || !p) return 'who';
     const x = clip(m.x, 240), over = r.m.s.phase === 'ended' || r.m.s.phase === 'lobby', cfg = r.m.cfg; if (!x && !m.media) return 'amount';
@@ -125,6 +132,8 @@ export class Rooms {
   soon(r: Room, ms = 40): void { if (!r.flushAt) r.flushAt = setTimeout(() => { r.flushAt = null; this.flush(r); }, ms); }
   private flush(r: Room): void {
     const evs = r.m.drain(); if (evs.length && r.m.s.phase !== 'lobby') { r.evs.push(...evs.filter((e) => e.k !== 'fresh' && e.k !== 'coin')); if (r.evs.length > 6000) r.evs.splice(0, 1000); }
+    // The same warnings the app reads aloud, for phones that are answering from a pocket.
+    const now = Date.now(), about = evs.filter((e) => EVENTS[e.k].say); if (about.length) for (const [uid, t] of r.track) { const p = r.m.p(uid); if (!p || now - t > 60_000) continue; const lang = this.users.find(uid)?.lang ?? 'es'; for (const e of about) if (r.m.hears(e, p)) this.tell(r, uid, EVENTS[e.k].text({ ev: e, me: uid, mode: r.m.s.mode, name: (i) => r.m.p(i ?? '')?.name ?? (lang === 'es' ? 'Alguien' : 'Someone') })[lang], EVENTS[e.k].hap, now); }
     if (r.m.s.phase === 'ended' && r.settled !== r.m.s.round) this.settle(r);
     for (const c of this.inside(r)) this.push(r, c, evs);
   }

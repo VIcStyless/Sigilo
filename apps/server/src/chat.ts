@@ -1,4 +1,4 @@
-import { LIMITS, MODE_IDS, PERM, PERM_ALL, PERM_MEMBER, type ChatInfo, type ChatKind, type CommEvent, type Community, type ModeId, type Msg, type MsgKind, type Poll, type Role, type ToClient } from '@sigilo/core';
+import { LIMITS, MODE_IDS, PERM, PERM_ALL, PERM_MEMBER, type ChatInfo, type ChatKind, type CommEvent, type Community, type Lang, type ModeId, type Msg, type MsgKind, type Poll, type Role, type ToClient } from '@sigilo/core';
 import type { Db } from './db.ts';
 import type { Hub } from './hub.ts';
 import type { Users } from './users.ts';
@@ -132,6 +132,16 @@ export class Chats {
       chans: me ? this.db.all<ChatRow>('select * from chats where comm=? order by pos, created', c).map((x) => this.info(x, u)) : [], roles: this.db.all<Role>('select id,name,color,perms,pos from roles where comm=? order by pos desc', c),
       events: me ? this.db.all<Omit<CommEvent, 'going'>>('select id,title,at,place,mode,by from events where comm=? and at>? order by at limit 20', c, Date.now() - 6 * 3_600_000).map((e) => ({ ...e, going: this.db.all<{ user: string }>('select user from going where event=?', e.id).map((g) => g.user) })) : [],
     };
+  }
+  /** Unread messages worth a notification: the last one of every chat that is not muted, and mentions in channels. */
+  inbox(u: string, lang: Lang): { key: string; id: string; title: string; text: string }[] {
+    const es = lang === 'es', out: { key: string; id: string; title: string; text: string }[] = [], all = [...this.list(u), ...this.communities(u).flatMap((c) => c.chans.filter((x) => x.mention).map((x) => ({ ...x, name: `#${x.name} · ${c.name}` })))];
+    for (const c of all) {
+      const m = c.last; if (c.muted || !c.unread || !m || m.by === u || m.gone) continue; const who = this.users.find(m.by)?.name ?? '', of = (x: string): string => (x === 'all' ? (es ? 'todos' : 'everyone') : this.users.find(x)?.name ?? '');
+      const x = m.k === 'img' ? m.x || (es ? 'Foto' : 'Photo') : m.k === 'voice' ? (es ? 'Nota de voz' : 'Voice note') : m.k === 'poll' ? `${es ? 'Encuesta' : 'Poll'}: ${m.poll?.q ?? ''}` : m.k === 'room' ? (es ? 'Te invita a jugar' : 'Invites you to play') : m.k === 'replay' ? (es ? 'Una repetición' : 'A replay') : m.x.replace(/<@(\w+)>/g, (_, i: string) => `@${of(i)}`);
+      out.push({ key: `c:${c.id}:${m.id}`, id: `c:${c.id}`, title: c.k === 'dm' ? who : c.name, text: clip(`${c.k === 'dm' ? '' : `${who}: `}${x}`, 160) + (c.unread > 1 ? ` (+${c.unread - 1})` : '') });
+    }
+    return out.slice(0, 12);
   }
   communities(u: string): Community[] { return this.db.all<{ comm: string }>('select comm from commies where user=? order by joined', u).map((r) => this.community(r.comm, u)); }
   discover(q: string): { id: string; name: string; about: string; icon: string | null; color: string; count: number }[] { return this.db.all("select id,name,about,icon,color,(select count(*) from commies where comm=comms.id) count from comms where open=1 and (?1='' or name like '%'||?1||'%' or about like '%'||?1||'%') order by count desc limit 40", clip(q, 40).replace(/[%_]/g, '')); }

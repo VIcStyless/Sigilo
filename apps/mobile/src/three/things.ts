@@ -40,18 +40,20 @@ export const litMaterial = lit, glowMaterial = glow;
 export type DiscKind = 'ring' | 'fill' | 'dead' | 'scan' | 'wave' | 'soft' | 'glue';
 const KIND: Record<DiscKind, number> = { ring: 0, fill: 1, dead: 2, scan: 3, wave: 4, soft: 5, glue: 6 };
 const plane = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+/** Painted on the ground: with the solid things but before them, so nobody's feet end up under a circle. */
+export const GROUND = { transparent: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, depthTest: false, depthWrite: false } as const;
 /** A circle with real size: reach of a mine, a meteor about to land, a dead zone. */
 export class Disc {
   readonly mesh: T.Mesh; private m: T.ShaderMaterial;
   constructor(kind: DiscKind, color: string, alpha = 1) {
-    this.m = new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide, uniforms: { uC: { value: new T.Color(color) }, uK: { value: KIND[kind] }, uP: { value: 0 }, uT: { value: 0 }, uA: { value: alpha }, uW: { value: 0.03 } }, vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    this.m = new T.ShaderMaterial({ ...GROUND, side: T.DoubleSide, uniforms: { uC: { value: new T.Color(color) }, uK: { value: KIND[kind] }, uP: { value: 0 }, uT: { value: 0 }, uA: { value: alpha }, uW: { value: 0.03 } }, vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uK, uP, uT, uA, uW; varying vec2 vP; void main() { float d = length(vP), w = max(uW, fwidth(d) * 1.6), a = 0.0; if (d > 1.0) discard; float edge = smoothstep(1.0 - w * 1.6, 1.0 - w, d), g = atan(vP.y, vP.x);
         if (uK < 0.5) a = edge * 0.95 + 0.07; else if (uK < 1.5) { a = edge * 0.95 + 0.1 + step(d, uP) * 0.36 + smoothstep(w * 2.0, 0.0, abs(d - uP)) * 0.7; } else if (uK < 2.5) { vec2 q = abs(fract(vP * 7.0) - 0.5); a = edge + 0.24 + step(0.45, max(q.x, q.y)) * 0.3; }
         else if (uK < 3.5) { float s = fract((g + 3.1416) / 6.2832 - uT * 0.32); a = edge * 0.8 + 0.06 + pow(s, 5.0) * 0.5; } else if (uK < 4.5) { float f = fract(d * 3.0 - uT * 0.9); a = smoothstep(0.75, 0.95, f) * (1.0 - d) * 1.3 + edge * 0.4; } else if (uK < 5.5) a = (1.0 - smoothstep(0.0, 1.0, d)) * 0.8; else a = edge * 0.7 + 0.2 + 0.1 * sin(d * 24.0 + sin(g * 5.0) * 2.0);
         gl_FragColor = vec4(uC, clamp(a, 0.0, 1.0) * uA);
         #include <colorspace_fragment>
       }` });
-    this.mesh = new T.Mesh(plane, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+    this.mesh = new T.Mesh(plane, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -9;
   }
   set(r: number, t: number, progress = 0, alpha?: number, color?: string, width?: number): void { this.mesh.scale.set(r, 1, r); const u = this.m.uniforms; u.uT!.value = t; u.uP!.value = progress; if (alpha != null) u.uA!.value = alpha; if (color) (u.uC!.value as T.Color).set(color); u.uW!.value = width ?? 0.03; }
   dispose(): void { this.m.dispose(); this.mesh.removeFromParent(); }

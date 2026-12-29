@@ -1,0 +1,9 @@
+{
+  "name": "@sigilo/tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sigilo's own side of the phone: positions with the screen off, sensors, compass, voice and notifications.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "capacitor": { "ios": { "src": "ios" }, "android": { "src": "android" } }
+}

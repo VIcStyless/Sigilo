@@ -29,6 +29,7 @@
     "@mediapipe/tasks-vision": "^1.5.0",
     "@phosphor-icons/react": "^2.1.10",
     "@sigilo/core": "workspace:^",
+    "@sigilo/tracker": "workspace:^",
     "jsqr": "^1.4.0",
     "maplibre-gl": "^6.23.1",
     "pbf": "5.2.1",

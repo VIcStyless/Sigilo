@@ -71,6 +71,9 @@ importers:
       '@sigilo/core':
         specifier: workspace:^
         version: link:../../packages/core
+      '@sigilo/tracker':
+        specifier: workspace:^
+        version: link:../../packages/tracker
       jsqr:
         specifier: ^1.4.0
         version: 1.4.0
@@ -144,6 +147,8 @@ importers:
         version: 0.28.2
 
   packages/core: {}
+
+  packages/tracker: {}
 
 packages:
 

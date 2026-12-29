@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { View } from '@sigilo/core';
 import { frame, hold } from '../lib/camera.ts';
-import { compass, gpsInfo, onGps, startGps, stopGps } from '../lib/gps.ts';
+import { compass, gpsInfo, gpsVoice, onGps, startGps, stopGps } from '../lib/gps.ts';
 import { awake, beatTap, onVisible } from '../lib/native.ts';
 import { act, onBinary, send, sendBin } from '../lib/net.ts';
 import { geiger, heart } from '../lib/sound.ts';
@@ -23,6 +23,7 @@ export function useMatchMap(v: View, x: Extra, on: boolean): void {
 export function useSenses(v: View): void {
   const track = useStore((s) => s.track), idle = v.phase === 'ended' || (v.phase !== 'lobby' && (v.me.team === 'spectator' || !!v.players.find((p) => p.id === v.me.id)?.remote));
   useEffect(() => { if (!track || idle) { stopGps(); return; } void startGps(track); return stopGps; }, [track, idle]);
+  const loud = useStore((s) => s.prefs.voice); useEffect(() => gpsVoice(loud), [loud]);
   useEffect(() => { awake(!idle); return () => awake(false); }, [idle]);
   useEffect(() => { if (idle) return; let off = compass(); const vis = onVisible((on) => { off(); off = on ? compass() : () => {}; }); return () => { vis(); off(); }; }, [idle]);
 }

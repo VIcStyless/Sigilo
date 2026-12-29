@@ -1,6 +1,7 @@
 import type { LngLat } from './geo.ts';
 import type { RawFix } from './gps.ts';
 import type { Lang, ModeId } from './ids.ts';
+import type { Haptic } from './events.ts';
 import type { Look } from './cosmetics.ts';
 import type { Achievement, Lifetime } from './progress.ts';
 import type { Act, ActResult, Ev, PubPlayer, Shots, View } from './state.ts';
@@ -73,7 +74,16 @@ export interface Reward { xp: number; cores: number; level: number; up: number[]
 export const BIN = { cam: 1 } as const;
 
 /* ---------- native tracker: works with the app closed ---------- */
-export interface TrackReply { on: boolean; every: number; ping?: number; note?: string }
+/** What the phone's own service hears back every time it posts positions. */
+export interface TrackReply {
+  on: boolean;
+  /** seconds between positions, server clock and seconds until the next ping */
+  every: number; now: number; ping?: number;
+  /** line for the notification */
+  note?: string;
+  /** warnings to say or vibrate when the app is not on screen, numbered so none is repeated */
+  say?: { n: number; x: string; hap?: Haptic }[];
+}
 export interface ReplayData { id: string; code: string; mode: ModeId; at: number; from: number; to: number; area: View['area']; zone: { at: number; shape: View['area'] }[]; result: View['result']; people: { id: string; name: string; look: Look; team: string }[]; tracks: Record<string, number[]>; evs: Ev[]; c: LngLat;
   /** only for those who played: photos of the pings and recordings, in match time */
   snaps?: { t: number; who: string; cam: Shots }[]; povs?: Pov[];

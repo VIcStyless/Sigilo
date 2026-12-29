@@ -40,7 +40,11 @@ describe.concurrent('a match over the network', () => {
     const { ps: [h, a], code } = await game(['Gema', 'Hugo'], { durationMin: 5 }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing'); const key = a.track; a.bye(); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online === false);
     const f = [{ lng: BASE[0], lat: BASE[1] + 0.001, acc: 5, t: Date.now(), alt: 660, altAcc: 4 }], r = await a.api('POST', '/api/track', f, { 'x-track': key }); expect(r).toMatchObject({ s: 200, b: { on: true } }); expect(r.b.note).toContain('Clásico'); await h.until(() => h.v!.players.find((p) => p.id === a.id)!.online);
     expect((await a.api('POST', '/api/track', f, { 'x-track': key.slice(0, -2) + 'xx' })).s).toBe(401); expect((await a.api('POST', '/api/track', f, { 'x-track': `${h.id}.${key.split('.').slice(1).join('.')}` })).s).toBe(401);
-    skip(rig.app, code, 301); await h.until(() => h.v!.phase === 'ended'); expect((await a.api('POST', '/api/track', f, { 'x-track': key })).b).toEqual({ on: false, every: 0 });
+    // Android measures from the ellipsoid, 50 m under Barcelona's sea; and the pocket hears what the screen would say, once.
+    const post = async (dLat: number, heard = 0, extra: object = {}): Promise<any> => (await a.api('POST', '/api/track', [{ lng: BASE[0], lat: BASE[1] + dLat, acc: 4, t: Date.now(), ...extra }], { 'x-track': key, 'x-heard': String(heard) })).b;
+    const alt = rig.app.rooms.code(code)!.m.p(a.id)!; alt.alt = { b: null, bs: 60, alt: null, sig: 60, t: 0, baro: false }; await post(0.001, 0, { alt: 70, altAcc: 3, ell: true }); expect(alt.alt.alt).toBeGreaterThan(18); expect(alt.alt.alt).toBeLessThan(23);
+    let told: any[] = []; for (let i = 0; i < 40 && !told.length; i++) { told = (await post(0.03 + i * 1e-6)).say ?? []; await new Promise((q) => setTimeout(q, 150)); } expect(told.map((x) => x.x).join()).toContain('Fuera de la zona'); expect(told.at(-1).hap).toBeTruthy(); expect((await post(0.0301, told.at(-1).n)).say ?? []).toEqual([]);
+    skip(rig.app, code, 301); await h.until(() => h.v!.phase === 'ended'); expect((await a.api('POST', '/api/track', f, { 'x-track': key })).b).toMatchObject({ on: false, every: 0 });
   });
   it('reserves global coins, pays with them and returns what is left', async () => {
     const { ps: [h, a], code } = await game(['Iris', 'Jon'], { wallet: 'global', walletCap: 80, durationMin: 5 }); await h.act({ k: 'start' }); await a.until(() => a.v!.phase === 'playing');

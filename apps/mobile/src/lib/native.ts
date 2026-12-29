@@ -1,6 +1,6 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, type PluginListenerHandle } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
@@ -9,15 +9,20 @@ import type { Haptic, RawFix } from '@sigilo/core';
 
 /** The phone's own side: positions with the screen off, sensors, voice. See packages/tracker. */
 export interface TrackerPlugin {
-  start(o: { url: string; key: string; title: string; text: string; channel: string }): Promise<{ precise: boolean; always: boolean }>;
+  start(o: { url: string; key: string; title: string; text: string; channel: string; lang: string; voice: boolean }): Promise<{ precise: boolean }>;
   stop(): Promise<void>;
-  status(): Promise<{ on: boolean; perm: 'granted' | 'coarse' | 'denied' | 'prompt'; always: boolean; battery: boolean; gps: boolean; baro: boolean; notify: boolean }>;
-  ask(o: { what: 'location' | 'always' | 'battery' | 'notify' | 'settings' }): Promise<{ perm: string; always: boolean }>;
+  /** One position now, outside a match. */
+  here(): Promise<{ lat: number; lng: number; acc: number }>;
+  status(): Promise<{ on: boolean; perm: 'granted' | 'coarse' | 'denied' | 'prompt'; battery: boolean; gps: boolean; baro: boolean; notify: boolean }>;
+  /** settings: the phone's location switch. battery: the app's own page, where the limit is. */
+  ask(o: { what: 'location' | 'battery' | 'notify' | 'settings' }): Promise<{ perm: string }>;
   heading(o: { on: boolean }): Promise<void>;
   speak(o: { text: string; lang: string }): Promise<void>;
   hush(): Promise<void>;
-  note(o: { title: string; text: string; id: number }): Promise<void>;
+  /** One notification per `id`; the same `key` is never shown twice. */
+  note(o: { title: string; text: string; id: string; key: string }): Promise<void>;
   awake(o: { on: boolean }): Promise<void>;
+  /** Where to ask for unread messages with the app closed. An empty session stops it. */
   inbox(o: { url: string; tok: string; lang: string }): Promise<void>;
   addListener(e: 'fix', f: (x: RawFix) => void): Promise<PluginListenerHandle>;
   addListener(e: 'heading', f: (x: { h: number; pitch: number; roll: number; acc: number; m?: number[] }) => void): Promise<PluginListenerHandle>;
@@ -26,6 +31,8 @@ export const isNative = Capacitor.isNativePlatform();
 export const platform = Capacitor.getPlatform() as 'android' | 'ios' | 'web';
 export const Tracker = registerPlugin<TrackerPlugin>('Tracker');
 export const hasTracker = isNative && Capacitor.isPluginAvailable('Tracker');
+/** With the app off screen, the phone's own service warns, speaks and buzzes: this side keeps quiet. */
+export const pocketed = (): boolean => hasTracker && document.visibilityState !== 'visible';
 
 /* ---------- storage ---------- */
 export async function load(k: string): Promise<string | null> { try { return isNative ? (await Preferences.get({ key: k })).value : localStorage.getItem(k); } catch { return null; } }
@@ -58,6 +65,8 @@ export function onBack(f: () => boolean): () => void { backs.push(f); return () 
 export const goBack = (): boolean => { for (let i = backs.length - 1; i >= 0; i--) if (backs[i]!()) return true; return false; };
 if (isNative) void App.addListener('backButton', () => { if (!goBack()) void App.minimizeApp(); });
 export function onVisible(f: (on: boolean) => void): () => void { const h = (): void => f(document.visibilityState === 'visible'); document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h); }
+/** Dark icons over the daylight theme, light ones over the night. */
+export const barStyle = (light: boolean): void => { if (isNative) void SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {}); };
 export const ready = (): void => { if (isNative) void SplashScreen.hide().catch(() => {}); };
 
 let lock: WakeLockSentinel | null = null, want = false;

@@ -5,7 +5,7 @@ import * as T from 'three';
 import { bounds, center, clamp, dest, dist, mixShape, radiusOf, toLL, toXY, type LngLat, type ObjKind, type Shape, type Shots } from '@sigilo/core';
 import { Avatar, lights, lookKey, type Mood } from '../three/avatar.ts';
 import { aura, burst, Particles, trail } from '../three/fx.ts';
-import { beam, Disc, geo, glowMaterial, litMaterial, Screen3, SHOW, thing, Wall } from '../three/things.ts';
+import { beam, Disc, geo, glowMaterial, GROUND, litMaterial, Screen3, SHOW, thing, Wall } from '../three/things.ts';
 import { Xray } from '../three/xray.ts';
 import { makeStyle, type MapLook } from './style.ts';
 
@@ -39,9 +39,11 @@ export class Stage {
   constructor(box: HTMLElement, look: MapLook, at: LngLat) {
     this.look = look; this.setOrigin(at); this.scene.matrixWorldAutoUpdate = true; this.cam.matrixAutoUpdate = false; this.cam.matrixWorldAutoUpdate = false;
     this.map = new Map2({ container: box, style: makeStyle(look), center: at, zoom: 16.4, pitch: 52, maxPitch: 72, minZoom: 2, maxZoom: 20.5, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' }, dragRotate: true, fadeDuration: 150, pixelRatio: Math.min(devicePixelRatio, 2), refreshExpiredTiles: false });
+    // The map's credits are read once and then shrink to a button, like on any phone.
+    setTimeout(() => box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 6000);
     box.append(this.tags); lights(this.scene); this.scene.add(this.ps.mesh, this.wall.mesh, this.reach.mesh, this.me.mesh, this.accR.mesh); this.wall.mesh.visible = false;
     this.coins = new T.InstancedMesh(geo('coin'), [litMaterial, glowMaterial], 260); this.coins.frustumCulled = false; this.coins.count = 0; this.scene.add(this.coins);
-    const s = new T.Shape(); s.moveTo(0, 1.75); s.lineTo(0.42, 1.12); s.lineTo(0, 1.27); s.lineTo(-0.42, 1.12); this.arrow = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c6ff3d', transparent: true, opacity: 0.95, depthTest: false, side: T.DoubleSide })); this.arrow.renderOrder = 2; this.arrow.frustumCulled = false; this.scene.add(this.arrow);
+    const s = new T.Shape(); s.moveTo(0, 1.75); s.lineTo(0.42, 1.12); s.lineTo(0, 1.27); s.lineTo(-0.42, 1.12); this.arrow = new T.Mesh(new T.ShapeGeometry(s).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ ...GROUND, color: '#c6ff3d', opacity: 0.95, side: T.DoubleSide })); this.arrow.renderOrder = -8; this.arrow.frustumCulled = false; this.scene.add(this.arrow);
     const m = this.map; m.on('style.load', () => { this.ready = true; if (!m.getLayer('stage')) m.addLayer(this.layer()); for (const [k, v] of Object.entries(this.data)) (m.getSource(k) as GeoJSONSource | undefined)?.setData(v); if (this.xr?.on) this.solid(false); });
     m.on('dragstart', () => { this.letGo(); this.setFollow(false); }); m.on('zoomstart', (e) => { if (e.originalEvent) this.letGo(); }); m.on('rotatestart', (e) => { if (e.originalEvent) this.headingUp = false; }); const c = m.getCanvasContainer(); c.addEventListener('touchstart', () => { this.touching = true; }, { passive: true }); const up = (): void => { setTimeout(() => { this.touching = false; }, 120); }; c.addEventListener('touchend', up); c.addEventListener('touchcancel', up);
     m.on('click', (e) => { if (!this.onTap) return; let best: string | null = null, d = 44; for (const a of this.actors.values()) { const p = this.project(a.x, 0.9 * this.S + a.lift, a.z); if (!p) continue; const q = Math.hypot(p.x - e.point.x, p.y - e.point.y); if (q < d) { d = q; best = a.b.id; } } let mark: string | null = null; for (const s of this.spots.values()) { if (!s.d.cam) continue; const lo = this.project(s.x, this.ground(s.x, s.z), s.z), hi = this.lift(s.x, s.z, 5 * this.S); if (lo && hi && e.point.x > lo.x - 52 && e.point.x < lo.x + 52 && e.point.y < lo.y + 14 && e.point.y > hi.y - 6) mark = s.d.id; }

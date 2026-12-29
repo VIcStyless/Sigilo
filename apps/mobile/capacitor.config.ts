@@ -5,8 +5,11 @@ const config: CapacitorConfig = {
   appName: 'Sigilo',
   webDir: 'dist',
   backgroundColor: '#070b0a',
-  android: { allowMixedContent: false, webContentsDebuggingEnabled: false },
+  android: { allowMixedContent: false },
   ios: { contentInset: 'never', scheme: 'Sigilo' },
-  plugins: { SplashScreen: { launchAutoHide: false, backgroundColor: '#070b0a', showSpinner: false } },
+  plugins: {
+    SplashScreen: { launchAutoHide: false, backgroundColor: '#070b0a', showSpinner: false },
+    SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' },
+  },
 };
 export default config;

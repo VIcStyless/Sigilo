@@ -29,7 +29,7 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
   web.addHook('onRequest', async (r, res) => {
     // Sessions travel in a header, never in cookies, so any origin may ask.
     void res.headers({ 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' });
-    if (r.method === 'OPTIONS') return res.code(204).headers({ 'access-control-allow-headers': 'authorization, content-type, x-track', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-max-age': '86400' }).send();
+    if (r.method === 'OPTIONS') return res.code(204).headers({ 'access-control-allow-headers': 'authorization, content-type, x-track, x-heard', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-max-age': '86400' }).send();
   });
   web.setErrorHandler((e, r, res) => {
     if (e instanceof Oops) return res.code(e.status).send({ e: e.tag });

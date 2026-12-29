@@ -37,6 +37,11 @@ describe('accounts', () => {
     const [a] = await people('Ciro') as [Phone]; expect((await a.api('PATCH', '/api/me', { look: { head: 'phones', topC: 3 } })).b.look).toMatchObject({ head: 'none', topC: 3 }); expect((await a.ok('POST', '/api/shop/head.phones')).cores).toBe(10); expect((await a.api('POST', '/api/shop/head.phones')).s).toBe(409); expect((await a.api('POST', '/api/shop/head.cat')).s).toBe(402); expect((await a.api('POST', '/api/shop/head.crown')).s).toBe(400);
     expect((await a.ok('PATCH', '/api/me', { look: { head: 'phones' } })).look.head).toBe('phones'); expect((await a.ok('GET', '/api/sync')).challenges.day).toHaveLength(3);
   });
+  it('tells a closed app only what is unread, and never what is muted', async () => {
+    const [a, b, c] = await people('Fina', 'Gus', 'Hada') as [Phone, Phone, Phone]; await befriend(a, b); await c.ok('POST', `/api/friends/${a.id}`); const ch = await a.ok('POST', '/api/chats', { dm: b.id }); await say(b, ch.id, 'una'); await say(b, ch.id, `¿Vienes, <@${a.id}>?`);
+    const i = (await a.ok('GET', '/api/inbox')).items; expect(i).toEqual([expect.objectContaining({ title: 'Hada', text: 'Quiere ser tu amigo' }), expect.objectContaining({ title: 'Gus', text: '¿Vienes, @Fina? (+1)' })]); expect((await b.ok('GET', '/api/inbox')).items).toEqual([]);
+    await a.ok('PATCH', `/api/chats/${ch.id}`, { muted: true }); expect((await a.ok('GET', '/api/inbox')).items).toHaveLength(1);
+  });
   it('exports and deletes everything at once', async () => {
     const [a, b] = await people('Dora', 'Edu') as [Phone, Phone]; await befriend(a, b); const c = await a.ok('POST', '/api/chats', { dm: b.id }); await say(a, c.id, 'mi secreto'); expect((await a.ok('GET', '/api/me/export')).messages).toHaveLength(1);
     expect((await a.api('DELETE', '/api/me', {})).s).toBe(400); expect((await a.api('DELETE', '/api/me', { sure: true })).s).toBe(200); expect((await a.api('GET', '/api/me')).s).toBe(401); expect(JSON.stringify(await b.ok('GET', '/api/sync'))).not.toContain('secreto'); expect((await b.ok('GET', '/api/sync')).friends).toHaveLength(0);

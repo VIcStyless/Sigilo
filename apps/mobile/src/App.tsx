@@ -1,13 +1,14 @@
 import { Broadcast, ChatCircleDots, MapTrifold, TShirt, UserCircle, UsersThree, type Icon } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { MODES } from '@sigilo/core';
-import { L, X } from './lib/i18n.ts';
-import { onBack } from './lib/native.ts';
-import { send } from './lib/net.ts';
+import { onAskGps } from './lib/gps.ts';
+import { getLang, L, X } from './lib/i18n.ts';
+import { hasTracker, onBack, Tracker } from './lib/native.ts';
+import { getToken, send, SERVER } from './lib/net.ts';
 import { povUser } from './lib/pov.ts';
 import { back, dropToast, home, setView, useStore, type Screen, type Tab } from './lib/store.ts';
 import { lookOf, mountStage, stage } from './map/host.ts';
-import { Asker, Btn, Busy, Face } from './ui/kit.tsx';
+import { ask, Asker, Btn, Busy, Face } from './ui/kit.tsx';
 import { Home } from './screens/Home.tsx';
 import { Birth, Welcome } from './screens/Welcome.tsx';
 import { Match } from './screens/Match.tsx';
@@ -61,6 +62,9 @@ function Shell(): ReactNode {
 }
 export function App(): ReactNode {
   const uid = useStore((s) => s.me?.id ?? null); useEffect(() => povUser(uid), [uid]);
+  useEffect(() => onAskGps(async () => (await ask({ title: L('Sigilo necesita tu ubicación', 'Sigilo needs your location'), text: L('Solo durante la partida, o cuando centras el mapa en ti. La ven quienes juegan contigo, según las reglas. En la pregunta del móvil, deja marcada «Precisa».', 'Only during a match, or when you centre the map on yourself. Those who play with you see it, as the rules say. When your phone asks, keep “Precise” selected.'), ok: L('Continuar', 'Continue'), no: L('Ahora no', 'Not now') })) != null), []);
+  // With the app closed, the phone asks for unread messages now and then.
+  useEffect(() => { if (hasTracker) void Tracker.inbox({ url: `${SERVER}/api/inbox`, tok: uid ? getToken() : '', lang: getLang() }).catch(() => {}); }, [uid]);
   const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), young = useStore((s) => !!s.me && s.me.birth == null);
   return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? (young ? <Birth /> : <Shell />) : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
 }

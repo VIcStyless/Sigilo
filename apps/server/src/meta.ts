@@ -111,7 +111,9 @@ export function routes(app: FastifyInstance, x: Ctx): void {
     if (b.chat) chats.send(u.id, b.chat, { cid: `room-${q.s.id}-${b.chat}`.slice(0, 40), k: 'room', x: `${q.s.code}:${q.s.mode}` });
     for (const t of b.to ?? []) if (users.link(u.id, t) === 'friend') { hub.to(t, { k: 'invite', by: users.person(u.id), code: q.s.code, mode: q.s.mode }); if (!hub.has(t)) { const c = chats.dm(u.id, t); chats.send(u.id, c.id, { cid: `room-${q.s.id}-${t}`.slice(0, 40), k: 'room', x: `${q.s.code}:${q.s.mode}` }); } } return { ok: true };
   });
-  app.post<P>('/api/track', async (r) => { const k = String(r.headers['x-track'] ?? ''); if (!hub.lim.take(`track:${k.slice(0, 40)}`, 30, 2)) throw new Oops(429, 'slow'); return rooms.tracker(k, z.array(fix).max(120).parse(r.body)); });
+  app.post<P>('/api/track', async (r) => { const k = String(r.headers['x-track'] ?? ''); if (!hub.lim.take(`track:${k.slice(0, 40)}`, 30, 2)) throw new Oops(429, 'slow'); return rooms.tracker(k, z.array(fix).max(120).parse(r.body), Number(r.headers['x-heard']) || 0); });
+  /** What a closed app should tell its owner about. The phone asks every quarter of an hour. */
+  app.get('/api/inbox', async (r) => { const u = me(r); return { items: [...friendRows(u.id).filter((f) => f.s === 'in').map((f) => ({ key: `f:${f.p.id}`, id: `f:${f.p.id}`, title: f.p.name, text: u.lang === 'es' ? 'Quiere ser tu amigo' : 'Wants to be your friend' })), ...chats.inbox(u.id, u.lang)] }; });
   /** Same actions as the live connection, for a phone that lost it. */
   app.post('/api/act', async (r) => { const u = me(r), b = z.object({ cid: lim(40), a: z.unknown() }).parse(r.body), a = asAct(b.a); if (!a) throw new Oops(400, 'act'); return rooms.act(u.id, a, b.cid); });
 

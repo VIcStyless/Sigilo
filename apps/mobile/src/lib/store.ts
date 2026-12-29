@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EVENTS, LIMITS, type Challenge, type ChatInfo, type Community, type Ev, type FriendRow, type Me, type ModeId, type Msg, type Person, type Reward, type Said, type SayTo, type Shots, type ToClient, type Tone, type View } from '@sigilo/core';
 import { errText, getLang, L, setLang } from './i18n.ts';
-import { buzz, hush, load, save, setFeel, speak } from './native.ts';
+import { barStyle, buzz, hush, load, pocketed, save, setFeel, speak, Tracker } from './native.ts';
 import { api, ApiError, connect, disconnect, get, newId, onMessage, onState, post, send, serverNow, setToken, upload, whenLoggedOut } from './net.ts';
 import { play, setVolume } from './sound.ts';
 
@@ -42,7 +42,7 @@ export const go = (s: Screen): void => set((q) => ({ stack: [...q.stack.filter((
 export const back = (): boolean => { if (!S().stack.length) return false; set((s) => ({ stack: s.stack.slice(0, -1) })); return true; };
 export const home = (tab: Tab = 'play'): void => set({ tab, stack: [] });
 export function setPrefs(p: Partial<Prefs>): void { const prefs = { ...S().prefs, ...p }; set({ prefs }); applyPrefs(prefs); void save('prefs', JSON.stringify(prefs)); }
-function applyPrefs(p: Prefs): void { setVolume(p.volume); setFeel(p.feel); const d = document.documentElement; d.dataset.theme = p.theme; d.dataset.big = String(p.big); d.dataset.calm = String(p.calm); document.querySelector('meta[name=theme-color]')?.setAttribute('content', p.theme === 'sun' ? '#f2efe2' : '#070b0a'); }
+function applyPrefs(p: Prefs): void { setVolume(p.volume); setFeel(p.feel); const d = document.documentElement; d.dataset.theme = p.theme; d.dataset.big = String(p.big); d.dataset.calm = String(p.calm); document.querySelector('meta[name=theme-color]')?.setAttribute('content', p.theme === 'sun' ? '#f2efe2' : '#070b0a'); barStyle(p.theme === 'sun'); }
 export const lang = getLang;
 export function changeLang(l: 'es' | 'en'): void { setLang(l); set((s) => ({ prefs: { ...s.prefs } })); if (S().me) void api('PATCH', '/api/me', { lang: l }).catch(() => {}); }
 
@@ -60,7 +60,7 @@ function onEvent(e: Ev): void {
   if (d.show === 'banner') { const id = n++; set({ banner: { id, x, tone } }); setTimeout(() => set((s) => (s.banner?.id === id ? { banner: null } : {})), 3600); }
   if (e.k === 'coin' || e.k === 'core') { const id = n++; set((s) => ({ coins: [...s.coins.slice(-5), { id, n: e.n ?? 0 }] })); setTimeout(() => set((s) => ({ coins: s.coins.filter((c) => c.id !== id) })), 1400); }
   if (e.k === 'snapIn' && e.cam && e.x) { const q = v.pings.find((p) => p.id === e.x), one = { ping: e.x, t: q?.t ?? e.t, at: e.t, cam: e.cam, ...(e.a && { who: e.a }) }; set((s) => ({ shots: [...s.shots.filter((p) => p.ping !== one.ping).slice(-79), one] })); }
-  if (d.sfx) play(d.sfx); if (d.hap) buzz(d.hap); if (d.say && (S().prefs.voice || S().pocket)) speak(x, getLang());
+  if (pocketed()) return; if (d.sfx) play(d.sfx); if (d.hap) buzz(d.hap); if (d.say && (S().prefs.voice || S().pocket)) speak(x, getLang());
 }
 const upsert = (l: Msg[] | undefined, m: Msg): Msg[] => { if (!l) return [m]; const i = l.findIndex((q) => q.id === m.id || (!!q.cid && q.cid === m.cid)); if (i < 0) return [...l, m].sort((a, b) => a.id - b.id); const c = [...l]; c[i] = m; return c; };
 export const openChat = (): string | null => { const t = S().stack.at(-1); return t?.k === 'chat' && document.visibilityState === 'visible' ? t.id : null; };
@@ -87,14 +87,19 @@ function handle(m: ToClient): void {
       const mine = m.m.by === S().me?.id, open = openChat() === m.m.chat; set((s) => ({ msgs: s.msgs[m.m.chat] || open ? { ...s.msgs, [m.m.chat]: upsert(s.msgs[m.m.chat], m.m) } : s.msgs }));
       const up = (c: ChatInfo): ChatInfo => (c.id === m.m.chat ? { ...c, last: m.m, unread: open || mine ? 0 : c.unread + 1, mention: c.mention || (!mine && !open && (m.m.x.includes(`<@${S().me?.id}>`) || m.m.x.includes('<@all>'))) } : c);
       if (![...S().chats, ...S().comms.flatMap((c) => c.chans)].some((c) => c.id === m.m.chat)) void refresh('chats'); set((s) => ({ chats: s.chats.map(up).sort((a, b) => (b.last?.id ?? 0) - (a.last?.id ?? 0)), comms: s.comms.map((c) => (c.chans.some((x) => x.id === m.m.chat) ? { ...c, chans: c.chans.map(up) } : c)) }));
-      if (!mine) { send({ k: open ? 'read' : 'got', chat: m.m.chat, id: m.m.id }); const c = [...S().chats, ...S().comms.flatMap((q) => q.chans)].find((q) => q.id === m.m.chat); if (!open && c && !c.muted && (!c.comm || c.mention)) { play('tick'); buzz('light'); } } break;
+      if (!mine) {
+        send({ k: open ? 'read' : 'got', chat: m.m.chat, id: m.m.id }); const c = [...S().chats, ...S().comms.flatMap((q) => q.chans)].find((q) => q.id === m.m.chat); if (open || !c || c.muted || (c.comm && !c.mention)) break;
+        if (!pocketed()) { play('tick'); buzz('light'); break; }
+        const who = c.members?.find((p) => p.id === m.m.by)?.name ?? nameOf(m.m.by), x = m.m.k === 'text' ? m.m.x.replace(/<@\w+>/g, '@') : m.m.k === 'img' ? L('Foto', 'Photo') : m.m.k === 'voice' ? L('Nota de voz', 'Voice note') : m.m.k === 'room' ? L('Te invita a jugar', 'Invites you to play') : L('Mensaje nuevo', 'New message');
+        void Tracker.note({ key: `c:${c.id}:${m.m.id}`, id: `c:${c.id}`, title: c.k === 'dm' ? who : c.name, text: c.k === 'dm' ? x : `${who}: ${x}` }).catch(() => {});
+      } break;
     }
     case 'msgUp': set((s) => (s.msgs[m.m.chat] ? { msgs: { ...s.msgs, [m.m.chat]: s.msgs[m.m.chat]!.map((q) => (q.id === m.m.id ? m.m : q)) } } : {})); set((s) => ({ chats: s.chats.map((c) => (c.last?.id === m.m.id ? { ...c, last: m.m } : c)) })); break;
     case 'seen': set((s) => ({ chats: s.chats.map((c) => (c.id === m.chat ? { ...c, seen: { ...c.seen, [m.who]: [m.got, m.read] } } : c)) })); break;
     case 'typing': set((s) => ({ typing: { ...s.typing, [m.chat]: { ...s.typing[m.chat], [m.who]: Date.now() } } })); setTimeout(() => set((s) => ({ typing: { ...s.typing } })), 4200); break;
     case 'on': set((s) => ({ friends: s.friends.map((f) => (f.p.id === m.who ? { ...f, p: { ...f.p, on: m.s } } : f)), chats: s.chats.map((c) => (c.members?.some((p) => p.id === m.who) ? { ...c, members: c.members.map((p) => (p.id === m.who ? { ...p, on: m.s } : p)) } : c)) })); break;
     case 'sync': void refresh(...m.what); break;
-    case 'invite': if (S().view?.phase === 'playing') toast(L(`${m.by.name} te invita a una partida`, `${m.by.name} invites you to a match`)); else { set({ invite: { by: m.by, code: m.code, mode: m.mode } }); play('claim'); buzz('double'); } break;
+    case 'invite': if (S().view?.phase === 'playing') toast(L(`${m.by.name} te invita a una partida`, `${m.by.name} invites you to a match`)); else { set({ invite: { by: m.by, code: m.code, mode: m.mode } }); if (pocketed()) void Tracker.note({ key: `i:${m.code}`, id: `i:${m.code}`, title: m.by.name, text: L('Te invita a jugar', 'Invites you to play') }).catch(() => {}); else { play('claim'); buzz('double'); } } break;
     case 'reward': set({ reward: m.r }); break;
     case 'err': if (m.e === 'update') set({ boot: 'old' }); else toast(errText(m.e), 'bad'); break;
   }

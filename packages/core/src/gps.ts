@@ -8,6 +8,8 @@ export interface RawFix {
   /** Epoch ms, already in server time. */
   t: number;
   alt?: number | null; altAcc?: number | null;
+  /** `alt` is above the ellipsoid, as satellites measure it, and not above the sea. */
+  ell?: boolean;
   spd?: number | null; hdg?: number | null;
   /** Air pressure, hPa. */
   baro?: number | null;
@@ -63,7 +65,8 @@ export function gpsUpdate(prev: GpsState | null, f: RawFix, maxSpeed = MAX_SPEED
     return { s: { ...start(f), jumps: prev.jumps, mocks: prev.mocks + (f.mock ? 1 : 0) }, accepted: true, relocated: true };
   }
   const s: GpsState = { ...prev, mocks: prev.mocks + (f.mock ? 1 : 0) };
-  const still = f.still === true;
+  // A phone held steady on a bus shakes as little as one on a table, but its speed gives it away.
+  const still = f.still === true && !(f.spd != null && f.spd > 1.2 && f.acc <= 30);
 
   // predict
   if (still) { s.vx = 0; s.vy = 0; s.c = 0; s.v = 0.05; }

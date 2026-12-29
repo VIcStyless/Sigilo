@@ -96,6 +96,11 @@ describe('gps: the bugs people report in other apps', () => {
       expect(sprint.fil).toBeLessThan(9);
     }
   });
+  it('follows a smooth ride even if the phone says it is at rest', () => {
+    let s: GpsState | null = null, worst = 0; const r = { s: 7 };
+    for (let i = 0; i < 180; i++) { const v = i < 30 ? 0 : 6, p = dest(BASE, 90, Math.max(0, i - 30) * 6), e = dest(p, rand(r) * 360, 4 * rand(r)); s = gpsUpdate(s, { lat: e[1], lng: e[0], acc: 6, t: 1e6 + i * 1000, still: true, spd: v, hdg: 90 }).s; if (i > 34) worst = Math.max(worst, dist([gpsAt(s).lng, gpsAt(s).lat], p)); }
+    expect(worst).toBeLessThan(12);
+  });
   it('accepts a real relocation (tunnel, bus) once several fixes agree', () => {
     let s: GpsState | null = null; const far = dest(BASE, 45, 700);
     for (let i = 0; i < 20; i++) s = gpsUpdate(s, { lat: BASE[1], lng: BASE[0], acc: 6, t: i * 1000 }).s;

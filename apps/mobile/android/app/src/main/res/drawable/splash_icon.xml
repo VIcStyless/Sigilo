@@ -1,0 +1,21 @@
+<!-- The mark draws itself in one stroke, like a route on a map. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <group android:translateX="24" android:translateY="22">
+                <path android:name="mark" android:pathData="M46,12H26L14,24v8h22v8L24,52H14" android:strokeColor="#FFC6FF3D" android:strokeWidth="6" android:strokeLineCap="square" android:trimPathEnd="0" />
+                <path android:name="dot" android:pathData="M46,25v7" android:strokeColor="#FFC6FF3D" android:strokeWidth="6" android:strokeLineCap="square" android:strokeAlpha="0" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="mark">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="dot">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:startOffset="520" android:duration="160" />
+        </aapt:attr>
+    </target>
+</animated-vector>

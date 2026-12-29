@@ -7,7 +7,7 @@ const point = z.tuple([z.number().min(-180).max(180), z.number().min(-85).max(85
 export const shape = z.union([z.object({ kind: z.literal('circle'), c: point, r: z.number().min(10).max(50_000) }), z.object({ kind: z.literal('poly'), pts: z.array(point).min(3).max(60) })]);
 const n = z.number().finite();
 export const fix = z.object({
-  lat: n, lng: n, acc: n, t: n, alt: n.nullish(), altAcc: n.nullish(), spd: n.nullish(), hdg: n.nullish(), baro: n.nullish(), still: z.boolean().optional(), mock: z.boolean().optional(),
+  lat: n, lng: n, acc: n, t: n, alt: n.nullish(), altAcc: n.nullish(), ell: z.boolean().optional(), spd: n.nullish(), hdg: n.nullish(), baro: n.nullish(), still: z.boolean().optional(), mock: z.boolean().optional(),
 }) satisfies z.ZodType<RawFix>;
 const k = <K extends string, S extends z.ZodRawShape>(name: K, s: S = {} as S) => z.object({ k: z.literal(name), ...s });
 export const act = z.discriminatedUnion('k', [
