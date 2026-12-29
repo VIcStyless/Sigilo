@@ -18,3 +18,4 @@ docs/INVESTIGACION.md
 shots/
 e2e/ios/hand/Hand.xcodeproj/
 e2e/ios/hand/build/
+e2e/.*.tmp.ts

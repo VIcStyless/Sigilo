@@ -68,6 +68,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: A match in the emulator
         uses: ReactiveCircus/android-emulator-runner@v2
+        env: { CPU: 1 }
         with:
           api-level: 36
           target: google_apis
