@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { addPlayed, BIN, Bots, center, challengeGain, challengeKeys, challengesFor, counts, dist, levelOf, Match, MODES, zoneAt, type Act, type ActResult, type Ev, type LngLat, type MatchState, type ModeId, type Played, type RawFix, type ReplayData, type Reward, type Said, type SayTo, type Shape, type ToClient, type TrackReply, type View, type ViewPatch } from '@sigilo/core';
+import { addPlayed, BIN, starterLook, Bots, center, challengeGain, challengeKeys, challengesFor, counts, dist, levelOf, Match, MODES, zoneAt, type Act, type ActResult, type Ev, type LngLat, type MatchState, type ModeId, type Played, type RawFix, type ReplayData, type Reward, type Said, type SayTo, type Shape, type ToClient, type TrackReply, type View, type ViewPatch } from '@sigilo/core';
 import type { Db } from './db.ts';
 import type { Conn, Hub } from './hub.ts';
 import type { Users } from './users.ts';
@@ -34,7 +34,7 @@ export class Rooms {
     const r = this.adopt(m); r.m.connection(uid, this.hub.has(uid), now); this.of.set(uid, m.s.id);
     if (o.bots) {
       r.practice = true; const names = ['Ada', 'Bruno', 'Cleo', 'Dante', 'Elsa', 'Fidel', 'Gala', 'Hugo', 'Iris', 'Joel', 'Kira', 'Leo', 'Maia', 'Nico', 'Olga'];
-      for (let i = 0; i < Math.min(15, Math.max(1, Math.round(o.bots))); i++) m.join({ id: `bot${i}`, name: names[i]!, bot: true, look: null, level: 1 + ((i * 7) % 20) }, now);
+      for (let i = 0; i < Math.min(15, Math.max(1, Math.round(o.bots))); i++) m.join({ id: `bot${i}`, name: names[i]!, bot: true, look: starterLook(`${c}${i}`), level: 1 + ((i * 7) % 20) }, now);
       r.bots = new Bots(m, m.s.rng.s ^ 77);
     }
     return r;
@@ -196,7 +196,8 @@ export class Rooms {
     const now = Date.now(), humans = m.list((p) => !p.bot && p.team !== 'spectator'), n = humans.length;
     const at: LngLat = center(s.area), people = m.list((p) => p.team !== 'spectator').map((p) => ({ id: p.id, name: p.name, look: p.look as ReplayData['people'][number]['look'], team: p.team }));
     const data: ReplayData = { id: r.ref, code: s.code, mode: s.mode, at: now, from: s.started, to: s.ended, area: s.area, zone: r.zones, result: res, people, tracks: Object.fromEntries(m.tracks), evs: r.evs.map((e) => ({ ...e, to: 'all' })), c: at };
-    if (!r.practice) {
+    // Practice keeps its replay too: it is how most people see one for the first time.
+    if (!r.practice || res.secs >= 30) {
       this.db.run('insert or ignore into history values(?,?,?,?,?,?,?,?,?,?,null)', r.ref, s.code, s.name, s.mode, now, res.secs, n, JSON.stringify(res), JSON.stringify(people), gzipSync(JSON.stringify(data)));
       if (n >= 2) { this.count(s.mode, 'played'); this.count(s.mode, `why:${res.side ?? 'solo'}:${res.why}`); this.count(s.mode, 'secs', res.secs); this.count(s.mode, 'people', n); }
     }
@@ -208,7 +209,7 @@ export class Rooms {
     if (refund) this.users.earn(uid, refund, 'refund', r.ref);
     const local = new Date(now + u.tz * MIN).getUTCHours(), pl: Played = { mode: m.s.mode, team: p.caughtAt && p.team === 'hunter' ? 'hider' : p.team, won: row.won, caught: !!p.caughtAt, st: p.st, row, humans, secs: m.s.result!.secs, hour: local };
     const out: Reward = { xp: 0, cores: 0, level: levelOf(u.xp).level, up: [], items: [], challenges: [], achievements: [], refund, before, counted: counts(pl) && !r.practice };
-    if (r.practice || !this.db.run('insert or ignore into played values(?,?,?,?,?,?,?,?)', r.ref, uid, now, p.team, row.place, Number(row.won), out.counted ? row.xp : 0, out.counted ? row.cores : 0) || !out.counted) return out;
+    if (!this.db.run('insert or ignore into played values(?,?,?,?,?,?,?,?)', r.ref, uid, now, p.team, row.place, Number(row.won), out.counted ? row.xp : 0, out.counted ? row.cores : 0) || !out.counted) return out;
     const today = this.db.get<{ n: number }>("select coalesce(sum(n),0) n from ledger where user=? and why='match' and t>?", uid, now - 24 * HOUR)!.n;
     out.cores = Math.max(0, Math.min(row.cores, CORES_PER_DAY - today)); this.users.earn(uid, out.cores, 'match', r.ref); out.xp = row.xp; u.life = addPlayed(u.life, pl);
     const keys = challengeKeys(now, u.tz);

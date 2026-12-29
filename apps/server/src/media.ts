@@ -38,7 +38,7 @@ export class Media {
   async drop(ids: string[]): Promise<void> { for (const m of ids) { this.db.run('delete from media where id=?', m); await rm(this.file(m), { force: true }); } }
   async sweep(now = Date.now()): Promise<number> {
     const old = (Object.keys(rule) as MediaKind[]).filter((k) => k !== 'walkie' && Number.isFinite(rule[k].keep)).flatMap((k) => this.db.all<{ id: string }>('select id from media where kind=? and t<? limit 500', k, now - rule[k].keep).map((r) => r.id));
-    const scans = this.db.all<{ id: string }>("select m.id from media m join users u on u.id=m.user where m.kind='scan' and m.t<? and coalesce(json_extract(u.look,'$.scan'),'')<>m.id limit 200", now - DAY).map((r) => r.id);
+    const scans = this.db.all<{ id: string }>("select m.id from media m join users u on u.id=m.user where m.kind='scan' and m.t<? and coalesce(json_extract(u.look,'$.scan'),'')<>m.id and coalesce(json_extract(u.prefs,'$.lastScan.id'),'')<>m.id limit 200", now - DAY).map((r) => r.id);
     await this.drop([...old, ...scans]); return old.length + scans.length;
   }
   routes(app: FastifyInstance): void {

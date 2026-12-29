@@ -2,7 +2,7 @@ import { altCalibrate, altUpdate, floorOf, newAlt, sameLevel } from './altitude.
 import { center, clamp, cleanShape, dest, dist, edge, inside, isLngLat, lerp, pick, radiusOf, rand, randInt, randomIn, shuffle, bearing, type LngLat, type Shape } from './geo.ts';
 import { gpsAt, gpsUpdate, MAX_SPEED, quality, sureGap, validFix, type RawFix } from './gps.ts';
 import { ITEM_IDS, MODE_IDS, type ItemId, type ModeId, type Status, type Team } from './ids.ts';
-import { ITEMS } from './items.ts';
+import { ITEMS, itemAllowed, itemPrice } from './items.ts';
 import { heatOf, LOGIC, type How, type Logic } from './logic.ts';
 import { MODES } from './modes.ts';
 import { cleanSettings, type Settings } from './settings.ts';
@@ -495,13 +495,8 @@ export class Match {
   }
 
   /* ---------- items ---------- */
-  allowed(p: Player, i: ItemId): boolean {
-    const d = ITEMS[i], solo = p.team === 'solo';
-    if (!this.cfg.items || this.cfg.itemsOff.includes(i) || d.not?.includes(this.s.mode) || (d.need === 'mate' && solo)) return false;
-    if ((i === 'zonemove' || i === 'oracle' || i === 'shield') && this.cfg.shrink === 'none' && i !== 'shield') return false;
-    return d.side === 'any' || solo || p.team === 'red' || p.team === 'blue' || d.side === p.team;
-  }
-  price(i: ItemId): number { return Math.round((ITEMS[i].cost * this.cfg.prices) / 100); }
+  allowed(p: Player, i: ItemId): boolean { return itemAllowed(i, p.team, this.s.mode, this.cfg); }
+  price(i: ItemId): number { return itemPrice(i, this.cfg); }
   private buy(p: Player, a: Extract<Act, { k: 'buy' }>): ActResult {
     const s = this.s, i = a.item, d = Object.hasOwn(ITEMS, i) ? ITEMS[i] : undefined;
     if (!d || !this.allowed(p, i)) return err('item');

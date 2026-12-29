@@ -55,6 +55,13 @@ describe('chats like WhatsApp', () => {
     const [z] = await people('Zoe') as [Phone]; expect((await z.api('GET', `/api/chats/${g.id}/msgs`)).s).toBe(403); expect((await a.api('PATCH', `/api/chats/${g.id}`, { add: [z.id] })).s).toBe(403); await b.ok('PATCH', `/api/chats/${g.id}`, { drop: [b.id] }); expect((await say(b, g.id, 'ya no')).s).toBe(403);
   });
 });
+describe('3D scans', () => {
+  it('are kept while somebody wears them and go when their owner says so', async () => {
+    const [a, b] = await people('Uma', 'Vito') as [Phone, Phone], file = Buffer.concat([Buffer.from('SGS1'), Buffer.alloc(400)]), up = await a.ok('POST', '/api/media?k=scan', file), look = (await a.ok('GET', '/api/me')).look;
+    expect((await a.ok('PATCH', '/api/me', { look: { ...look, scan: up.id, scanK: 'head' } })).look.scan).toBe(up.id); expect((await fetch(`${rig.url}/m/${up.id}`)).status).toBe(200); expect((await b.api('DELETE', `/api/media/${up.id}`)).s).toBe(404);
+    await a.ok('DELETE', `/api/media/${up.id}`); expect((await a.ok('GET', '/api/me')).look.scan).toBeUndefined(); expect((await fetch(`${rig.url}/m/${up.id}`)).status).toBe(404);
+  });
+});
 describe('communities like Discord', () => {
   it('has channels, roles, invitations, events and moderation', async () => {
     const [o, m, u] = await people('Jefa', 'Mode', 'Uno') as [Phone, Phone, Phone]; const c = await o.ok('POST', '/api/comms', { name: 'Barrio Aluche', open: false }); expect(c.chans.length).toBe(4); expect((await u.api('GET', `/api/comms/${c.id}`)).s).toBe(403);

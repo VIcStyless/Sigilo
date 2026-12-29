@@ -10,7 +10,7 @@ async function game(names: string[], cfg: object = {}, mode = 'classic'): Promis
   for (const p of ps) await p.join(code); await h.act({ k: 'want', side: 'hunter' }); for (const p of ps.slice(1)) await p.act({ k: 'want', side: 'hider' }); ps.forEach((p, i) => p.at(i * 60)); return { ps: ps as [Phone, Phone, Phone], code };
 }
 
-describe('a match over the network', () => {
+describe.concurrent('a match over the network', () => {
   it('is played from the lobby to the prizes by three phones', async () => {
     const { ps: [h, a, b], code } = await game(['Ana', 'Beto', 'Caro']);
     await h.until(() => h.v!.players.length === 3 && h.v!.players.every((p) => p.q)); expect(a.v!.players.find((p) => p.id === h.id)!.at).toBeUndefined();
@@ -64,6 +64,8 @@ describe('a match over the network', () => {
   it('practises against bots without prizes', async () => {
     const h = (await crew('Sara'))[0]!; const { code } = await h.ok('POST', '/api/rooms', { mode: 'infection', area, cfg: { hideSec: 0, durationMin: 5 }, bots: 6 }); await h.join(code); h.at(0); expect(await h.act({ k: 'start' })).toEqual({ ok: true }); await h.until(() => h.v!.players.length === 7 && h.v!.phase === 'playing');
     skip(rig.app, code, 400); await h.until(() => h.log.find((m) => m.k === 'reward')); expect(h.log.find((m) => m.k === 'reward')).toMatchObject({ r: { counted: false, xp: 0, cores: 0 } }); expect((await h.ok('GET', '/api/me')).cores).toBe(100);
+    // It keeps its replay, but it does not count for the ranking.
+    const past = await h.ok('GET', '/api/history'); expect(past).toHaveLength(1); expect(past[0]).toMatchObject({ mode: 'infection', humans: 1, xp: 0, cores: 0, has: 1 }); expect((await h.ok('GET', `/api/replay/${past[0].id}`)).people).toHaveLength(7); expect((await h.ok('GET', '/api/top?scope=all')).some((q: { p: { id: string } }) => q.p.id === h.id)).toBe(false);
   });
   it('refuses strangers, bad codes and garbage', async () => {
     const h = (await crew('Tono'))[0]!; h.send({ k: 'join', code: 'ZZZZZ' }); await h.until(() => h.log.some((m) => m.k === 'err' && m.e === 'room')); h.ws!.send('{"k":"act","cid":"x","a":{"k":"give","to":5}}'); h.ws!.send('nope'); h.ws!.send(Buffer.alloc(10)); h.send({ k: 'clock', c: 5 }); await h.until(() => h.log.some((m) => m.k === 'clock' && m.c === 5));

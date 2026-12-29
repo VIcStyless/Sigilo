@@ -1,4 +1,5 @@
-import { t, type ItemId, type L10n, type ModeId } from './ids.ts';
+import { t, type ItemId, type L10n, type ModeId, type Team } from './ids.ts';
+import type { Settings } from './settings.ts';
 
 export interface ItemDef {
   side: 'hunter' | 'hider' | 'any';
@@ -49,3 +50,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   magnet: { side: 'any', cost: 50, cd: 120, dur: 120, r: 45, name: t('Imán', 'Magnet'), desc: t('Durante 2 minutos recoges monedas a 45 m.', 'For 2 minutes you collect coins from 45 m away.') },
   boost: { side: 'any', cost: 90, cd: 240, dur: 300, name: t('Inversión', 'Investment'), desc: t('Durante 5 minutos ganas el doble de créditos por minuto y por misión.', 'For 5 minutes you earn double credits per minute and per mission.') },
 };
+
+/** What a side may buy in this match. The shop on the phone and the server ask the same question. */
+export function itemAllowed(i: ItemId, team: Team, mode: ModeId, cfg: Pick<Settings, 'items' | 'itemsOff' | 'shrink'>): boolean {
+  const d = ITEMS[i], solo = team === 'solo';
+  if (!cfg.items || cfg.itemsOff.includes(i) || d.not?.includes(mode) || (d.need === 'mate' && solo) || ((i === 'zonemove' || i === 'oracle') && cfg.shrink === 'none')) return false;
+  return d.side === 'any' || solo || team === 'red' || team === 'blue' || d.side === team;
+}
+export const itemPrice = (i: ItemId, cfg: Pick<Settings, 'prices'>): number => Math.round((ITEMS[i].cost * cfg.prices) / 100);

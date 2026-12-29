@@ -1,0 +1,10 @@
+/** Records a voice clip and measures its shape while it is being spoken. */
+export interface Clip { blob: Blob; dur: number; wave: number[] }
+export interface Recording { stop: () => Promise<Clip>; cancel: () => void; level: () => number; since: number }
+export async function recordVoice(max = 120): Promise<Recording> {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '', r = new MediaRecorder(st, { ...(type && { mimeType: type }), audioBitsPerSecond: 32_000 }), parts: Blob[] = [], since = Date.now();
+  const cx = new AudioContext(), an = cx.createAnalyser(); an.fftSize = 512; cx.createMediaStreamSource(st).connect(an); const b = new Uint8Array(512), all: number[] = []; let lvl = 0; const i = setInterval(() => { an.getByteTimeDomainData(b); let m = 0; for (const x of b) m = Math.max(m, Math.abs(x - 128)); lvl = Math.min(1, m / 90); all.push(lvl); }, 60);
+  const free = (): void => { clearInterval(i); clearTimeout(late); st.getTracks().forEach((t) => t.stop()); void cx.close(); }; r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; r.start(250); let out: Promise<Clip> | null = null;
+  const stop = (): Promise<Clip> => (out ??= new Promise((ok) => { const dur = (Date.now() - since) / 1000; r.onstop = () => { free(); const n = 40, wave = Array.from({ length: n }, (_, k) => { const s = all.slice(Math.floor((k * all.length) / n), Math.max(Math.floor(((k + 1) * all.length) / n), Math.floor((k * all.length) / n) + 1)); return Math.round(Math.max(0.05, ...s) * 100) / 100; }); ok({ blob: new Blob(parts, { type: type.split(';')[0] || 'audio/webm' }), dur: Math.round(dur * 10) / 10, wave }); }; if (r.state !== 'inactive') r.stop(); else r.onstop?.(new Event('stop')); }));
+  const late = setTimeout(() => void stop(), max * 1000); return { stop, cancel: () => { if (r.state !== 'inactive') r.stop(); free(); }, level: () => lvl, since };
+}

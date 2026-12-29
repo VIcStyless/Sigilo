@@ -1,0 +1,55 @@
+import type { ExpressionSpecification as Ex, LayerSpecification, StyleSpecification } from 'maplibre-gl';
+
+/** Our own map: dark ink at night, paper in the sun. Paths stand out because they are where the game happens. */
+export interface MapLook { theme: 'night' | 'sun'; buildings: boolean; relief: boolean; photo: boolean; lang: string }
+const NIGHT = { land: '#0b1311', town: '#0e1715', green: '#10251b', wood: '#0d2118', sand: '#1c211a', water: '#0b2430', waterLine: '#12384a', b0: '#16221e', b1: '#2b413a', road: '#22322d', main: '#2e423b', big: '#3b5249', case: '#0a110f', path: '#567052', steps: '#7d9a5c', rail: '#26332f', text: '#a5b8ae', halo: '#0b1311', park: '#5f8f6c', wtext: '#4d8ba3', mask: '#030605', sky: '#0a1513', fog: '#0b1614' };
+const SUN: typeof NIGHT = { land: '#f3efe2', town: '#ebe6d6', green: '#d3e5bd', wood: '#bcd8a8', sand: '#efe3c0', water: '#a5d5ea', waterLine: '#8cc4dd', b0: '#ddd6c2', b1: '#c9c0a8', road: '#ffffff', main: '#fff7d6', big: '#ffe49b', case: '#cbc3ac', path: '#8a7a55', steps: '#a3573a', rail: '#b7af9b', text: '#2f3a33', halo: '#fbf8ee', park: '#3e6b3f', wtext: '#2c6f8c', mask: '#1c241f', sky: '#cfe6ee', fog: '#efeadb' };
+export type Tint = typeof NIGHT; export const tints = (t: 'night' | 'sun'): Tint => (t === 'sun' ? SUN : NIGHT);
+export const FONT = ['Noto Sans Bold'], TILES = 'https://tiles.openfreemap.org';
+const w = (...z: number[]): Ex => ['interpolate', ['exponential', 1.55], ['zoom'], ...z] as unknown as Ex;
+
+export function makeStyle(o: MapLook): StyleSpecification {
+  const c = tints(o.theme), src = 'omt', name = ['coalesce', ['get', `name:${o.lang}`], ['get', 'name']] as unknown as Ex, cls = (...k: string[]): Ex => ['in', ['get', 'class'], ['literal', k]] as unknown as Ex, ph = o.photo;
+  const l: LayerSpecification[] = [{ id: 'bg', type: 'background', paint: { 'background-color': c.land } }];
+  if (ph) l.push({ id: 'photo-world', type: 'raster', source: 'eox', paint: { 'raster-brightness-max': o.theme === 'sun' ? 1 : 0.62, 'raster-saturation': -0.15 } }, { id: 'photo', type: 'raster', source: 'pnoa', minzoom: 11, paint: { 'raster-brightness-max': o.theme === 'sun' ? 1 : 0.62, 'raster-saturation': -0.12 } });
+  else l.push(
+    { id: 'town', type: 'fill', source: src, 'source-layer': 'landuse', filter: cls('residential', 'commercial', 'retail', 'industrial', 'school', 'university', 'hospital'), paint: { 'fill-color': c.town } },
+    { id: 'wood', type: 'fill', source: src, 'source-layer': 'landcover', filter: cls('wood'), paint: { 'fill-color': c.wood } },
+    { id: 'grass', type: 'fill', source: src, 'source-layer': 'landcover', filter: cls('grass', 'farmland', 'wetland'), paint: { 'fill-color': c.green } },
+    { id: 'sand', type: 'fill', source: src, 'source-layer': 'landcover', filter: cls('sand', 'rock'), paint: { 'fill-color': c.sand } },
+    { id: 'park', type: 'fill', source: src, 'source-layer': 'park', paint: { 'fill-color': c.green, 'fill-opacity': 0.8 } },
+    { id: 'pitch', type: 'fill', source: src, 'source-layer': 'landuse', filter: cls('pitch', 'playground', 'track', 'stadium', 'cemetery', 'garden'), paint: { 'fill-color': c.green, 'fill-outline-color': c.park } },
+    { id: 'water', type: 'fill', source: src, 'source-layer': 'water', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': c.water } },
+    { id: 'river', type: 'line', source: src, 'source-layer': 'waterway', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'line-color': c.waterLine, 'line-width': w(12, 0.6, 18, 6) } },
+  );
+  if (o.relief) l.push({ id: 'shade', type: 'hillshade', source: 'dem-shade', paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': o.theme === 'sun' ? '#6b6a55' : '#000000', 'hillshade-highlight-color': o.theme === 'sun' ? '#ffffff' : '#3c5a4e' } });
+  const road = (id: string, k: string[], color: string, width: Ex, min: number, x: object = {}): void => { l.push({ id: `${id}-c`, type: 'line', source: src, 'source-layer': 'transportation', minzoom: min + 1, filter: ['all', ['==', ['geometry-type'], 'LineString'], cls(...k), ['!=', ['get', 'brunnel'], 'tunnel']] as unknown as Ex, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.case, 'line-gap-width': width, 'line-width': w(13, 0.4, 18, 1.6), 'line-opacity': ph ? 0.35 : 1 } } as LayerSpecification, { id, type: 'line', source: src, 'source-layer': 'transportation', minzoom: min, filter: ['all', ['==', ['geometry-type'], 'LineString'], cls(...k), ['!=', ['get', 'brunnel'], 'tunnel']] as unknown as Ex, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': ph ? 0.3 : 1, ...x } } as LayerSpecification); };
+  road('r-service', ['service', 'track'], c.road, w(14, 0.5, 18, 7), 14); road('r-minor', ['minor', 'busway', 'raceway'], c.road, w(12, 0.4, 18, 14), 12); road('r-main', ['secondary', 'tertiary'], c.main, w(10, 0.5, 18, 20), 9); road('r-big', ['motorway', 'trunk', 'primary'], c.big, w(6, 0.5, 18, 24), 5);
+  l.push(
+    { id: 'rail', type: 'line', source: src, 'source-layer': 'transportation', filter: cls('rail', 'transit'), minzoom: 12, paint: { 'line-color': c.rail, 'line-width': w(12, 0.6, 18, 3), 'line-dasharray': [4, 2] } },
+    { id: 'plaza', type: 'fill', source: src, 'source-layer': 'transportation', filter: ['all', ['==', ['geometry-type'], 'Polygon'], cls('path', 'pedestrian', 'pier')] as unknown as Ex, paint: { 'fill-color': c.road, 'fill-opacity': ph ? 0 : 0.75 } },
+    { id: 'path', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 13, filter: ['all', ['==', ['geometry-type'], 'LineString'], cls('path', 'pedestrian'), ['!=', ['get', 'subclass'], 'steps']] as unknown as Ex, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.path, 'line-width': w(13, 0.6, 18, 3.4), 'line-dasharray': [1.4, 1.5], 'line-opacity': 0.9 } },
+    { id: 'steps', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 15, filter: ['==', ['get', 'subclass'], 'steps'], paint: { 'line-color': c.steps, 'line-width': w(15, 1.5, 18, 6), 'line-dasharray': [0.35, 0.35] } },
+    { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': c.mask, 'fill-opacity': o.theme === 'sun' ? 0.34 : 0.56 } },
+  );
+  if (o.buildings) l.push({ id: 'b3d', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, c.b0, 40, c.b1] as unknown as Ex, 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.2, ['coalesce', ['get', 'render_height'], 6]] as unknown as Ex, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] as unknown as Ex, 'fill-extrusion-opacity': ph ? 0.5 : 0.9, 'fill-extrusion-vertical-gradient': true } });
+  else l.push({ id: 'b2d', type: 'fill', source: src, 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': c.b1, 'fill-opacity': ph ? 0.35 : 0.9, 'fill-outline-color': c.case } });
+  l.push(
+    { id: 'lines-glow', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'] as unknown as Ex, 'line-width': ['*', ['get', 'w'], 4] as unknown as Ex, 'line-blur': 9, 'line-opacity': 0.4 }, filter: ['==', ['get', 'glow'], true] },
+    { id: 'lines', type: 'line', source: 'lines', filter: ['!=', ['get', 'dash'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'] as unknown as Ex, 'line-width': ['get', 'w'] as unknown as Ex, 'line-opacity': ['coalesce', ['get', 'o'], 1] as unknown as Ex } },
+    { id: 'lines-dash', type: 'line', source: 'lines', filter: ['==', ['get', 'dash'], true], paint: { 'line-color': ['get', 'c'] as unknown as Ex, 'line-width': ['get', 'w'] as unknown as Ex, 'line-dasharray': [2.2, 1.8] } },
+    { id: 'areas', type: 'fill', source: 'areas', paint: { 'fill-color': ['get', 'c'] as unknown as Ex, 'fill-opacity': ['get', 'o'] as unknown as Ex } },
+    { id: 't-road', type: 'symbol', source: src, 'source-layer': 'transportation_name', minzoom: 15, layout: { 'symbol-placement': 'line', 'text-field': name, 'text-font': FONT, 'text-size': 11, 'text-letter-spacing': 0.03 }, paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-opacity': 0.85 } },
+    { id: 't-water', type: 'symbol', source: src, 'source-layer': 'water_name', layout: { 'text-field': name, 'text-font': FONT, 'text-size': 12 }, paint: { 'text-color': c.wtext, 'text-halo-color': c.halo, 'text-halo-width': 1 } },
+    { id: 't-park', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 15, filter: ['all', cls('park', 'garden', 'stadium', 'railway', 'school', 'college', 'library', 'castle', 'attraction', 'playground', 'hospital', 'town_hall', 'museum'), ['<=', ['coalesce', ['get', 'rank'], 99], 24]] as unknown as Ex, layout: { 'text-field': name, 'text-font': FONT, 'text-size': 11, 'text-max-width': 8, 'text-padding': 8 }, paint: { 'text-color': c.park, 'text-halo-color': c.halo, 'text-halo-width': 1.4 } },
+    { id: 't-place', type: 'symbol', source: src, 'source-layer': 'place', filter: cls('city', 'town', 'village', 'suburb', 'neighbourhood', 'quarter', 'hamlet'), maxzoom: 16, layout: { 'text-field': name, 'text-font': FONT, 'text-size': ['match', ['get', 'class'], 'city', 19, 'town', 16, 12] as unknown as Ex, 'text-max-width': 8 }, paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.6 } },
+  );
+  const empty = { type: 'geojson' as const, data: { type: 'FeatureCollection' as const, features: [] } }, dem = { type: 'raster-dem' as const, tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium' as const, tileSize: 256, maxzoom: 14, attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain: Mapzen</a>' };
+  return {
+    version: 8, glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
+    sources: { [src]: { type: 'vector', url: `${TILES}/planet` }, mask: empty, lines: empty, areas: empty, ...(o.relief && { dem, 'dem-shade': dem }), ...(ph && { pnoa: { type: 'raster', scheme: 'tms', tiles: ['https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg'], tileSize: 256, minzoom: 11, maxzoom: 19, bounds: [-18.3, 27.5, 4.5, 43.9], attribution: 'PNOA CC-BY 4.0 <a href="https://www.scne.es">scne.es</a>' }, eox: { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX' } }) },
+    ...(o.relief && { terrain: { source: 'dem', exaggeration: 1 } }),
+    light: { anchor: 'viewport', color: o.theme === 'sun' ? '#ffffff' : '#d8ffe9', intensity: o.theme === 'sun' ? 0.32 : 0.42, position: [1.4, 210, 38] },
+    sky: { 'sky-color': c.sky, 'horizon-color': c.fog, 'fog-color': c.fog, 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.7, 'sky-horizon-blend': 0.9 }, layers: l,
+  };
+}
