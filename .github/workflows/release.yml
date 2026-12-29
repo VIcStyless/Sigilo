@@ -1,0 +1,28 @@
+# Adds the iPhone app to every published version. It goes without Apple's signature: whoever installs it signs it.
+name: Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Tag of the release', required: true }
+permissions:
+  contents: write
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+jobs:
+  iphone:
+    name: Sigilo.ipa
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ inputs.tag || github.event.release.tag_name }}' }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: sh scripts/apple.sh release
+      - run: gh release upload "$TAG" apps/mobile/ios/App/build/Sigilo.ipa --clobber
+        env: { GH_TOKEN: '${{ github.token }}' }
