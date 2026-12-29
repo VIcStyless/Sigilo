@@ -30,7 +30,7 @@ step('no coverage'); net.on = false; const was = me().at!, from = at; await slee
 
 step('GPS switched off'); await sh('cmd location set-location-enabled false'); await sleep(8000); ok((await notes()).join().includes('Enciende la ubicación'), 'says that the location is off', await notes()); await sh('cmd location set-location-enabled true'); await sleep(9000); ok(gap() < 20, 'and goes on by itself when it is back', { gap: gap(), q: me().q });
 
-step('app closed from the list'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME'); const task = /taskId=(\d+)[^\n]*sigilo/.exec(await sh('am stack list'))?.[1]; console.log('  task', task, await sh(`am stack remove ${task}`)); await sleep(12_000); ok(!(await sh('am stack list')).includes('sigilo'), 'the app is gone'); ok(await service() === 'true' && gap() < 20, 'and the match goes on', { service: await service(), gap: gap() });
+step('app closed from the list'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME'); const mine = new RegExp(`taskId=(\\d+)[^\\n]*${PKG}/`), task = mine.exec(await sh('am stack list'))?.[1]; console.log('  task', task, await sh(`am stack remove ${task}`)); await sleep(12_000); ok(!mine.test(await sh('am stack list')), 'the app is gone'); ok(await service() === 'true' && gap() < 20, 'and the match goes on', { service: await service(), gap: gap() });
 
 step('back in'); await sh(`am start -W -n ${MAIN}`); await sleep(5000); d = await device(); p = await page(d); ok(await p.getByText(/Cuando seas presa|ping/i).first().isVisible().catch(() => false), 'the match is on screen again'); await shot(`${OUT}/b4.png`);
 

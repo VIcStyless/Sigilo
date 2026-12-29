@@ -26,7 +26,7 @@ await plug('speak', { text: 'Ping en diez segundos', lang: 'es' }); await sleep(
 
 // A friend writes with the app closed.
 const me = await p.evaluate(async () => { const r = await fetch('http://localhost:8787/api/me', { headers: { authorization: `Bearer ${(await (window as any).Capacitor.Plugins.Preferences.get({ key: 'tok' })).value}` } }); return r.json(); });
-const f = await new Phone(API, 'Vega').signup(); await f.ok('POST', `/api/friends/${me.id}`); await sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); await d.close(); await sh('input keyevent KEYCODE_HOME'); await sleep(800); const task = /taskId=(\d+)[^\n]*sigilo/.exec(await sh('am stack list'))?.[1]; await sh(`am stack remove ${task}`); await sleep(1500);
+const f = await new Phone(API, 'Vega').signup(); await f.ok('POST', `/api/friends/${me.id}`); await sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); await d.close(); await sh('input keyevent KEYCODE_HOME'); await sleep(800); const task = new RegExp(`taskId=(\\d+)[^\\n]*${PKG}/`).exec(await sh('am stack list'))?.[1]; await sh(`am stack remove ${task}`); await sleep(1500);
 console.log('  job', await sh(`cmd jobscheduler run -f ${PKG} 7`)); await sleep(4000); ok((await notes()).join().includes('Vega: Quiere ser tu amigo'), 'tells a friend request with the app closed', await notes()); await sh(`cmd jobscheduler run -f ${PKG} 7`); await sleep(2500); ok((await notes()).length === 1, 'and only once');
 await sh(`am start -W -n ${MAIN}`); await sleep(5000); ok((await notes()).length === 0, 'and it goes away when the app opens');
 
