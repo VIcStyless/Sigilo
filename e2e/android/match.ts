@@ -13,7 +13,7 @@ const net = road(8788, 8787); await adb('reverse', 'tcp:8787', 'tcp:8788'); awai
 await fresh(); await fix(at[0], at[1]); await sleep(2500); await sh(`am start -W -n ${MAIN}`);
 let d = await device(), p = await page(d);
 
-step('account'); await p.getByRole('button', { name: 'Jugar', exact: true }).click(); await p.getByLabel('Nombre').fill('Droide'); await p.getByLabel('Año de nacimiento').fill('2000'); await p.getByRole('button', { name: 'Crear jugador' }).click(); await p.getByRole('button', { name: 'Lo tengo' }).click();
+step('account'); await p.getByRole('button', { name: 'Jugar como invitado' }).click(); await p.getByLabel('Nombre').fill('Droide'); await p.getByLabel('Año de nacimiento').fill('2000'); await p.getByRole('button', { name: 'Crear jugador' }).click(); await p.getByRole('button', { name: 'Ya la he guardado' }).click();
 const h = await new Phone(API, 'Vega').signup(), c = await new Phone(API, 'Olmo').signup(); await h.live(); await c.live();
 const { code } = await h.ok('POST', '/api/rooms', { mode: 'classic', area: { kind: 'circle', c: BASE, r: 220 }, cfg: { hideSec: 0, durationMin: 30, pingSec: 60 }, name: 'Prueba' }); await h.join(code); await c.join(code); const near = setInterval(() => { h.at(20); c.at(-150); }, 2000); near.unref();
 

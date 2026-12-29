@@ -2,16 +2,16 @@ import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL, type Presence, type ToClient, type ToServer } from '@sigilo/core';
 import type { Users } from './users.ts';
-import { Limiter } from './util.ts';
+import { Limiter, sha } from './util.ts';
 import { wire } from './wire.ts';
 
 export class Conn {
-  readonly ws: WebSocket; readonly user: string; readonly ip: string;
+  readonly ws: WebSocket; readonly user: string; readonly ip: string; readonly session: string;
   room: string | null = null;
   /** last JSON sent for each section of the match view */
   sent = new Map<string, unknown>(); lastView = 0;
   watching = new Set<string>(); alive = true;
-  constructor(ws: WebSocket, user: string, ip: string) { this.ws = ws; this.user = user; this.ip = ip; }
+  constructor(ws: WebSocket, user: string, ip: string, session: string) { this.ws = ws; this.user = user; this.ip = ip; this.session = session; }
   send(m: ToClient): void { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   bin(b: Uint8Array): void { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 180_000) this.ws.send(b, { binary: true, compress: false }); }
   kill(code: number, why: string): void { this.ws.close(code, why); setTimeout(() => this.ws.terminate(), 2000).unref(); }
@@ -60,7 +60,7 @@ export class Hub {
         const u = this.users.session(m.tok); if (!u) { ws.close(4003, 'auth'); return; }
         if (m.tz != null && Math.abs(m.tz) <= 840 && m.tz !== u.tz) this.users.patch(u, { tz: Math.round(m.tz) });
         if (m.lang && m.lang !== u.lang) this.users.patch(u, { lang: m.lang });
-        c = new Conn(ws, u.id, ip); const first = !this.conns.has(u.id), set = this.conns.get(u.id) ?? new Set(); set.add(c); this.conns.set(u.id, set);
+        c = new Conn(ws, u.id, ip, sha(m.tok)); const first = !this.conns.has(u.id), set = this.conns.get(u.id) ?? new Set(); set.add(c); this.conns.set(u.id, set);
         if (set.size > 6) [...set][0]!.kill(4008, 'many');
         h.open(c); if (first) this.announce(u.id); return;
       }
@@ -74,6 +74,8 @@ export class Hub {
     });
   }
   drop(uid: string, code = 4003, why = 'auth'): void { for (const c of this.conns.get(uid) ?? []) c.kill(code, why); }
+  /** Closes what is still open for sessions that no longer exist. The phone that asked, `but`, leaves by itself. */
+  sift(uid: string, but = ''): void { for (const c of this.conns.get(uid) ?? []) if (c.session !== sha(but) && !this.users.alive(c.session)) c.kill(4003, 'auth'); }
   /** Phones see code 1012 and reconnect by themselves; nobody is marked as gone. */
   stop(): void { this.over = true; clearInterval(this.beat); for (const c of this.all()) c.kill(1012, 'restart'); this.wss.close(); }
 }

@@ -1,14 +1,15 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PERM } from '@sigilo/core';
-import { place, sha } from '../src/util.ts';
-import { befriend, BASE, Phone, serve, type Rig } from './kit.ts';
+import { easy } from '../src/auth.ts';
+import { place } from '../src/util.ts';
+import { befriend, BASE, mailbox, Phone, serve, type Rig } from './kit.ts';
 
-let rig: Rig, fake: Server, calls: { url: string; body: string }[] = [], reply: (url: string, body: string) => [number, unknown] = () => [404, {}];
+let rig: Rig, fake: Server, calls: { url: string; body: string }[] = [], reply: (url: string, body: string) => [number, unknown, Record<string, string>?] = () => [404, {}];
 beforeAll(async () => {
-  fake = createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { calls.push({ url: q.url!, body: b }); const [s, x] = reply(q.url!, b); r.writeHead(s, { 'content-type': 'application/json' }).end(JSON.stringify(x)); }); });
+  fake = createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { calls.push({ url: q.url!, body: b }); const [s, x, h] = reply(q.url!, b); r.writeHead(s, { 'content-type': 'application/json', ...h }).end(JSON.stringify(x)); }); });
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
-  rig = await serve({ groqKey: 'test', groqBase: base, googleId: 'cid', googleSecret: 'sec' }); rig.app.auth.google.token = `${base}/token`; rig.app.ai.rpm = 100;
+  rig = await serve({ groqKey: 'test', groqBase: base });
 });
 afterAll(async () => { await rig.stop(); fake.close(); });
 const people = (...n: string[]): Promise<Phone[]> => Promise.all(n.map((x) => new Phone(rig.url, x).signup()));
@@ -21,24 +22,52 @@ describe('accounts', () => {
   });
   it('limits by address, and only believes the header of its own proxy', async () => {
     const tries = async (url: string, n: number, head: (i: number) => Record<string, string>): Promise<number[]> => { const out: number[] = []; for (let i = 0; i < n; i++) out.push((await new Phone(url, 'x').api('POST', '/api/auth/recover', { code: 'AAAA-BBBB-CCCC-DDDD' }, head(i))).s); return out; };
-    const bare = await serve(); expect((await tries(bare.url, 10, (i) => ({ 'x-real-ip': `203.0.113.${i}`, 'fly-client-ip': `203.0.113.${i}`, 'x-forwarded-for': `203.0.113.${i}` }))).slice(-2)).toEqual([429, 429]); await bare.stop();
-    const behind = await serve({ ipHeader: 'x-real-ip' }); expect(await tries(behind.url, 10, (i) => ({ 'x-real-ip': `203.0.113.${i}` }))).not.toContain(429); expect((await tries(behind.url, 10, (i) => ({ 'x-real-ip': `2001:db8:1:2:${i}::9` }))).slice(-2)).toEqual([429, 429]); await behind.stop();
+    const bare = await serve(); expect((await tries(bare.url, 32, (i) => ({ 'x-real-ip': `203.0.113.${i}`, 'fly-client-ip': `203.0.113.${i}`, 'x-forwarded-for': `203.0.113.${i}` }))).slice(-2)).toEqual([429, 429]); await bare.stop();
+    const behind = await serve({ ipHeader: 'x-real-ip' }); expect(await tries(behind.url, 34, (i) => ({ 'x-real-ip': `203.0.113.${i}` }))).not.toContain(429); expect((await tries(behind.url, 32, (i) => ({ 'x-real-ip': `2001:db8:1:2:${i}::9` }))).slice(-2)).toEqual([429, 429]); await behind.stop();
     expect(['::ffff:10.0.0.7', '10.0.0.7', '2001:db8::1', '2001:0db8:0:0:5::1', '::1', 'x'].map(place)).toEqual(['10.0.0.7', '10.0.0.7', '2001:db8:0:0', '2001:db8:0:0', '0:0:0:0', 'x']);
   });
-  it('signs in with Google through the browser, once per link, and only for the app that asked', async () => {
-    const v = 'v'.repeat(43), start = async (q = ''): Promise<{ state: string; nonce: string }> => { const r = await fetch(`${rig.url}/api/auth/google?to=app&chal=${sha(v)}${q}`, { redirect: 'manual' }); expect(r.status).toBe(302); const u = new URL(r.headers.get('location')!); expect(u.searchParams.get('scope')).toBe('openid profile'); return { state: u.searchParams.get('state')!, nonce: u.searchParams.get('nonce')! }; };
-    const jwt = (c: object): string => `x.${Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'cid', sub: '42', exp: Date.now() / 1000 + 60, given_name: 'Vega', ...c })).toString('base64url')}.y`;
-    const back = async (state: string): Promise<string> => (await fetch(`${rig.url}/api/auth/google/callback?code=c&state=${state}`, { redirect: 'manual' })).headers.get('location') ?? '';
-    let s = await start(); reply = () => [200, { id_token: jwt({ nonce: s.nonce }) }]; const l = await back(s.state); expect(l).toMatch(/^io\.github\.vicstyless\.sigilo:\/\/auth\?h=/); const h = l.split('h=')[1]!, p = new Phone(rig.url, 'g');
-    expect((await p.api('POST', '/api/auth/handoff', { h, v: 'w'.repeat(43) })).s).toBe(400); expect((await p.api('POST', '/api/auth/handoff', { h, v })).s).toBe(400); // a failed try burns it
-    s = await start(); const h2 = (await back(s.state)).split('h=')[1]!, ok = await p.ok('POST', '/api/auth/handoff', { h: h2, v }); expect(ok).toMatchObject({ me: { name: 'Vega', google: true, birth: null } });
-    // Google does not say how old they are: nothing works until they do, and a child's account does not stay.
-    p.tok = ok.tok; p.id = ok.me.id; expect(await p.api('POST', '/api/rooms', { mode: 'classic' })).toMatchObject({ s: 403, b: { e: 'birth' } }); expect((await p.api('GET', '/api/sync')).s).toBe(200); await p.live(); p.send({ k: 'join', code: 'AAAAA' }); await p.until(() => p.log.some((m) => m.k === 'err' && m.e === 'birth')); p.bye();
-    expect((await p.ok('PATCH', '/api/me', { birth: 2000, name: 'Vega Norte' })).name).toBe('Vega Norte'); expect((await p.api('GET', '/api/friends')).s).not.toBe(403);
-    s = await start(); reply = () => [200, { id_token: jwt({ nonce: s.nonce, sub: '43' }) }]; const kid = new Phone(rig.url, 'k'), h3 = (await back(s.state)).split('h=')[1]!, r3 = await kid.ok('POST', '/api/auth/handoff', { h: h3, v }); kid.tok = r3.tok; expect(await kid.api('PATCH', '/api/me', { birth: new Date().getFullYear() - 9 })).toMatchObject({ s: 403, b: { e: 'age' } }); expect((await kid.api('GET', '/api/me')).s).toBe(401);
-    s = await start(); reply = () => [200, { id_token: jwt({ nonce: 'other' }) }]; expect(await back(s.state)).toContain('err=google'); expect(await back(s.state)).toBe('');
-    const [a] = await people('Bea') as [Phone]; const { ticket } = await a.ok('POST', '/api/auth/link'); s = await start(`&link=${ticket}`); reply = () => [200, { id_token: jwt({ nonce: s.nonce }) }]; expect(await back(s.state)).toContain('err=taken');
+  it('creates an account with email and password, and never keeps the address', async () => {
+    const x = new Phone(rig.url, 'Vega'), who = { name: 'Vega', birth: 2000, lang: 'es', mail: ' Vega.Norte@Example.com ', pass: 'luna-verde-7' };
+    for (const [bad, e] of [[{ mail: 'vega@' }, 'mail'], [{ pass: 'corta' }, 'pass'], [{ pass: '12345678' }, 'weak'], [{ pass: 'Contraseña2024' }, 'weak'], [{ pass: 'vega.norte1' }, 'weak'], [{ birth: new Date().getFullYear() - 13 }, 'age'], [{ name: '<b>' }, 'name']] as const) expect((await x.api('POST', '/api/auth/join', { ...who, ...bad })).b, JSON.stringify(bad)).toEqual({ e });
+    const r = await x.ok('POST', '/api/auth/join', who); expect(r.me).toMatchObject({ name: 'Vega', mail: 'v•••@example.com' }); expect((await x.api('POST', '/api/auth/join', { ...who, mail: 'vega.norte@example.com' })).b).toEqual({ e: 'taken' });
+    const row = JSON.stringify(rig.app.db.get('select * from users where id=?', r.me.id)); expect(row).not.toMatch(/norte|luna/i); expect(row).toContain('$argon2id$v=19$m=19456,t=2,p=1$');
+    const login = (mail: string, pass: string) => new Phone(rig.url, 'y').api('POST', '/api/auth/login', { mail, pass }); expect((await login('VEGA.NORTE@example.com', 'luna-verde-7')).b.me.id).toBe(r.me.id); expect(await login('vega.norte@example.com', 'luna-verde-8')).toMatchObject({ s: 403, b: { e: 'login' } }); expect(await login('nadie@example.com', 'luna-verde-7')).toMatchObject({ s: 403, b: { e: 'login' } });
+    expect((await x.ok('POST', '/api/auth/recover', { code: r.code })).me.id).toBe(r.me.id); // the key works too
+    let last = 0; for (let i = 0; i < 12; i++) last = (await login('vega.norte@example.com', `prueba-${i}-x`)).s; expect(last).toBe(429); expect((await login('otra@example.com', 'luna-verde-7')).s).toBe(403);
   });
+  it('stops whoever guesses a password without shutting its owner out', async () => {
+    const r = await serve({ ipHeader: 'x-real-ip' }), x = new Phone(r.url, 'Sol'); await x.ok('POST', '/api/auth/join', { name: 'Sol', birth: 2000, lang: 'es', mail: 'sol@example.com', pass: 'arena-fina-8' });
+    const login = async (pass: string, ip: number): Promise<number> => (await x.api('POST', '/api/auth/login', { mail: 'sol@example.com', pass }, { 'x-real-ip': `203.0.113.${ip}` })).s, seen: number[] = []; for (let i = 0; i < 14; i++) seen.push(await login(`prueba-${i}-x`, 1));
+    expect(seen).toEqual([...Array(10).fill(403), 429, 429, 429, 429]); expect(await login('arena-fina-8', 1)).toBe(429); expect(await login('arena-fina-8', 2)).toBe(200); await r.stop();
+  });
+  it('gives a guest an email, and a new password closes every other phone', async () => {
+    const [a] = await people('Iria') as [Phone]; expect((await a.ok('GET', '/api/me')).mail).toBeNull(); expect((await a.api('PUT', '/api/auth/mail', { mail: 'iria@example.com' })).b).toEqual({ e: 'bad' });
+    const [b] = await people('Olmo') as [Phone]; await b.ok('PUT', '/api/auth/mail', { mail: 'olmo@example.com', pass: 'piedra-rio-4' }); expect((await a.api('PUT', '/api/auth/mail', { mail: 'olmo@example.com', pass: 'piedra-rio-5' })).b).toEqual({ e: 'taken' });
+    expect((await a.ok('PUT', '/api/auth/mail', { mail: 'i@example.com', pass: 'nube-gris-12' })).mail).toBe('•••@example.com'); const other = new Phone(rig.url, 'Iria'); const l = await other.ok('POST', '/api/auth/login', { mail: 'i@example.com', pass: 'nube-gris-12' }); other.tok = l.tok; other.id = l.me.id; await other.live(); await a.live(); let shut = 0; other.ws!.on('close', (c) => { shut = c; }); let mine = 0; a.ws!.on('close', (c) => { mine = c; });
+    await a.ok('PUT', '/api/auth/mail', { mail: 'iria@example.com' }); expect((await other.api('GET', '/api/me')).b.mail).toBe('i•••@example.com'); // only the address: nobody has to leave
+    await a.ok('PUT', '/api/auth/mail', { pass: 'nube-negra-12' }); await other.until(() => shut === 4003); expect((await other.api('GET', '/api/me')).s).toBe(401); expect((await a.api('GET', '/api/me')).s).toBe(200); expect(mine).toBe(0);
+    expect((await other.api('POST', '/api/auth/login', { mail: 'i@example.com', pass: 'nube-negra-12' })).s).toBe(403); expect((await other.api('POST', '/api/auth/login', { mail: 'iria@example.com', pass: 'nube-negra-12' })).s).toBe(200); a.bye();
+  });
+  it('signs out one phone or all of them at once', async () => {
+    const [a] = await people('Noa') as [Phone], two = new Phone(rig.url, 'Noa'), three = new Phone(rig.url, 'Noa'); for (const p of [two, three]) { const r = await p.ok('POST', '/api/auth/recover', { code: a.code }); p.tok = r.tok; p.id = r.me.id; }
+    await three.ok('POST', '/api/auth/logout'); expect((await three.api('GET', '/api/me')).s).toBe(401); expect((await two.api('GET', '/api/me')).s).toBe(200); await two.live(); let shut = 0; two.ws!.on('close', (c) => { shut = c; }); await a.ok('POST', '/api/auth/logout?all=1'); await two.until(() => shut === 4003); expect((await a.api('GET', '/api/me')).s).toBe(401);
+  });
+  it('sends a code for a forgotten password, says nothing about who plays, and shuts the old ways in', async () => {
+    const box = await mailbox(), r = await serve({ smtp: { host: '127.0.0.1', port: box.port, user: 'sigilo@example.com', pass: 'app', from: '' }, ipHeader: 'x-real-ip' }), x = new Phone(r.url, 'Luz'), from = (n: number) => ({ 'x-real-ip': `203.0.113.${n}` });
+    expect((await x.ok('GET', '/api/config')).mail).toBe(true); expect((await new Phone(rig.url, 'z').api('POST', '/api/auth/forgot', { mail: 'luz@example.com' })).b).toEqual({ e: 'post' });
+    const j = await x.ok('POST', '/api/auth/join', { name: 'Luz', birth: 2001, lang: 'es', mail: 'luz@example.com', pass: 'farol-azul-3' }); x.tok = j.tok; x.id = j.me.id; await x.live(); let shut = 0; x.ws!.on('close', (c) => { shut = c; });
+    expect((await x.api('POST', '/api/auth/forgot', { mail: 'nadie@example.com' })).b).toEqual({ ok: true }); expect((await x.api('POST', '/api/auth/forgot', { mail: 'Luz@example.com' })).b).toEqual({ ok: true }); await x.until(() => box.got.length); expect(box.got).toHaveLength(1);
+    const m = box.got[0]!, n = /es (\d{6})/.exec(m.text)![1]!; expect(m.to).toBe('luz@example.com'); expect(m.head).toContain('From: Sigilo <sigilo@example.com>'); expect(Buffer.from(/Subject: =\?UTF-8\?B\?(.*)\?=/.exec(m.head)![1]!, 'base64').toString()).toBe(`${n} es tu código de Sigilo`); expect(m.text).toContain('contraseña nueva');
+    const reset = (code: string, pass: string, ip: number, mail = 'luz@example.com') => new Phone(r.url, 'r').api('POST', '/api/auth/reset', { mail, code, pass }, from(ip)), wrong = n === '000000' ? '000001' : '000000';
+    expect((await reset(n, '12345678', 1)).b).toEqual({ e: 'weak' }); expect((await reset(wrong, 'farol-rojo-3', 1)).b).toEqual({ e: 'otp' }); expect((await reset(n, 'farol-rojo-3', 1, 'nadie@example.com')).b).toEqual({ e: 'otp' });
+    const ok = await reset(n, 'farol-rojo-3', 1); expect(ok.b.me.id).toBe(x.id); await x.until(() => shut === 4003); expect((await x.api('GET', '/api/me')).s).toBe(401); expect((await reset(n, 'farol-verde-3', 1)).b).toEqual({ e: 'otp' }); expect((await x.api('POST', '/api/auth/recover', { code: j.code })).s).toBe(404); expect((await x.api('POST', '/api/auth/login', { mail: 'luz@example.com', pass: 'farol-azul-3' })).s).toBe(403); expect((await x.api('POST', '/api/auth/login', { mail: 'luz@example.com', pass: 'farol-rojo-3' })).s).toBe(200);
+    // Five wrong guesses burn a code, and so does time.
+    await x.ok('POST', '/api/auth/forgot', { mail: 'luz@example.com' }); await x.until(() => box.got.length === 2); const n2 = /es (\d{6})/.exec(box.got[1]!.text)![1]!; for (let i = 0; i < 5; i++) await reset(n2 === '000000' ? '000001' : '000000', 'farol-gris-3', 2); expect((await reset(n2, 'farol-gris-3', 3)).b).toEqual({ e: 'otp' });
+    await x.ok('POST', '/api/auth/forgot', { mail: 'luz@example.com' }); await x.until(() => box.got.length === 3); r.app.db.run('update resets set t=t-?', 16 * 60_000); expect((await reset(/es (\d{6})/.exec(box.got[2]!.text)![1]!, 'farol-gris-3', 4)).b).toEqual({ e: 'otp' });
+    // The sixth in a row is not sent, and a mail server that refuses does not break anything.
+    for (let i = 0; i < 3; i++) await x.ok('POST', '/api/auth/forgot', { mail: 'luz@example.com' }); await x.until(() => box.got.length === 5); await new Promise((q) => setTimeout(q, 150)); expect(box.got).toHaveLength(5); box.no.cmd = 'AUTH'; await expect(r.app.auth.post.send('a@example.com', 'x', 'y')).rejects.toThrow('235 expected, got 550'); await expect(r.app.auth.post.send('a@example.com>\r\nRCPT TO:<b@example.com', 'x', 'y')).rejects.toThrow('address'); box.stop(); await expect(r.app.auth.post.send('a@example.com', 'x', 'y')).rejects.toThrow(); await r.stop();
+  });
+  it('knows the passwords that anybody would try first', () => { for (const p of ['12345678', '98765432', 'aaaaaaaa', 'abababab', 'abcdefgh', 'password', 'Contraseña1', 'QWERTY2024', 'Vega1234', 'vega99!!']) expect(easy(p, 'Vega'), p).toBe(true); for (const p of ['luna-verde-7', 'correcaballo', 'x9$kQ2mm', 'mi perro come'] ) expect(easy(p, 'Vega', ''), p).toBe(false); });
   it('buys, wears and never pays twice', async () => {
     const [a] = await people('Ciro') as [Phone]; expect((await a.api('PATCH', '/api/me', { look: { head: 'phones', topC: 3 } })).b.look).toMatchObject({ head: 'none', topC: 3 }); expect((await a.ok('POST', '/api/shop/head.phones')).cores).toBe(10); expect((await a.api('POST', '/api/shop/head.phones')).s).toBe(409); expect((await a.api('POST', '/api/shop/head.cat')).s).toBe(402); expect((await a.api('POST', '/api/shop/head.crown')).s).toBe(400);
     expect((await a.ok('PATCH', '/api/me', { look: { head: 'phones' } })).look.head).toBe('phones'); expect((await a.ok('GET', '/api/sync')).challenges.day).toHaveLength(3);
@@ -89,11 +118,20 @@ describe('communities like Discord', () => {
   });
 });
 describe('AI, reports and suggestions', () => {
+  const rested = (): void => (rig.app.ai as unknown as { until: Map<string, number> }).until.clear();
   const chat = (x: unknown): [number, unknown] => [200, { choices: [{ message: { content: typeof x === 'string' ? x : JSON.stringify(x) } }] }];
   it('answers rules, builds matches from a sentence, and still works without AI', async () => {
     const [a] = await people('Lia') as [Phone]; calls = []; reply = () => chat('Acércate y pulsa Capturar [help.tag].'); expect(await a.ok('POST', '/api/ai/ask', { q: '¿Cómo capturo a alguien?' })).toMatchObject({ x: 'Acércate y pulsa Capturar.', ai: true }); expect(calls[0]!.body).toContain('help.tag'); expect(calls[0]!.body).not.toContain('Lia'); await a.ok('POST', '/api/ai/ask', { q: '¿como capturo a alguien?' }); expect(calls).toHaveLength(1); // cached
     reply = () => chat({ mode: 'infection', name: 'Plaga exprés', why: 'Corta y sin tienda.', set: [{ k: 'durationMin', n: 99_999, b: null, s: null }, { k: 'items', n: null, b: false, s: null }, { k: 'fuseSec', n: 60, b: null, s: null }, { k: 'shrink', n: null, b: null, s: 'nope' }] }); const d = await a.ok('POST', '/api/ai/design', { x: 'infección rápida sin objetos' }); expect(d).toMatchObject({ mode: 'infection', ai: true, cfg: { items: false, durationMin: 1440, shrink: 'stages' } }); expect(d.changed).not.toContain('fuseSec'); expect(JSON.parse(calls.at(-1)!.body).response_format.json_schema.strict).toBe(true);
-    reply = () => [429, {}]; expect(await a.ok('POST', '/api/ai/ask', { q: 'qué es la zona muerta' })).toMatchObject({ ai: false }); expect(await a.ok('POST', '/api/ai/design', { x: 'bomba de 20 min, 3 cazadores y sin objetos' })).toMatchObject({ mode: 'bomb', ai: false, cfg: { durationMin: 20, items: false } }); (rig.app.ai as unknown as { until: number }).until = 0;
+    reply = () => [429, {}]; expect(await a.ok('POST', '/api/ai/ask', { q: 'qué es la zona muerta' })).toMatchObject({ ai: false }); expect(await a.ok('POST', '/api/ai/design', { x: 'bomba de 20 min, 3 cazadores y sin objetos' })).toMatchObject({ mode: 'bomb', ai: false, cfg: { durationMin: 20, items: false } }); rested();
+  });
+  it('lets the other model answer when one has reached its limit, and never shows an empty answer', async () => {
+    const [a] = await people('Mar') as [Phone], model = (b: string): string => JSON.parse(b).model as string; calls = []; reply = (_, b) => (model(b) === rig.app.ai.small ? [429, {}, { 'retry-after': '600', 'x-ratelimit-remaining-requests': '0' }] : [200, { choices: [{ message: { content: '**Vuelve** a tiempo.  \nTienes un margen.' } }] }, { 'x-ratelimit-remaining-requests': '93' }]);
+    expect(await a.ok('POST', '/api/ai/ask', { q: 'si salgo del círculo qué' })).toMatchObject({ x: 'Vuelve a tiempo.\nTienes un margen.', ai: true }); expect(calls.map((c) => model(c.body))).toEqual(['openai/gpt-oss-20b', 'openai/gpt-oss-120b']); expect(JSON.parse(calls[0]!.body)).toMatchObject({ reasoning_effort: 'low', include_reasoning: false });
+    await a.ok('POST', '/api/ai/ask', { q: 'y si me quedo sin batería' }); expect(calls).toHaveLength(3); expect(rig.app.ai.state).toMatchObject({ left: 93, paused: false }); // the tired one is not asked again
+    rested(); reply = () => [200, { choices: [{ finish_reason: 'length', message: { content: '' } }] }]; const n = rig.app.ai.fails, x = await a.ok('POST', '/api/ai/ask', { q: 'para qué sirve el señuelo' }); expect(x.ai).toBe(false); expect(x.x.length).toBeGreaterThan(20); expect(rig.app.ai.fails).toBe(n + 1);
+    // Nobody waits for a report to be sorted, so that one tries again.
+    let first = true; reply = () => { if (first) { first = false; rig.app.ai.big = rig.app.ai.small; return [429, {}, { 'retry-after': '1' }]; } return chat({ risk: 'low', kind: 'spam', summary: 'Repite.', suggest: 'Avisar.' }); }; const big = rig.app.ai.big; expect(await rig.app.ai.verdict('spam', 'hola hola')).toMatchObject({ risk: 'low' }); rig.app.ai.big = big; rested();
   });
   it('sends reports to a person, with advice, and pauses someone reported by three people', async () => {
     const [bad, a, b, c, boss] = await people('Malo', 'Ana2', 'Bob2', 'Cis2', 'Boss') as [Phone, Phone, Phone, Phone, Phone]; rig.app.users.patch(rig.app.users.get(boss.id), { role: 'admin' }); reply = () => chat({ risk: 'high', kind: 'threat', summary: 'Amenaza.', suggest: 'Silenciar.' });
@@ -103,7 +141,7 @@ describe('AI, reports and suggestions', () => {
   it('collects votes on ideas and pays whoever finds a real bug', async () => {
     const [a, b, boss] = await people('Eli', 'Fer', 'Adm') as [Phone, Phone, Phone]; rig.app.users.patch(rig.app.users.get(boss.id), { role: 'admin' }); reply = () => chat({ kind: 'bug', severity: 3, area: 'mapa', summary: 'El mapa se queda en blanco.', next: 'Reproducir.', same: null }); const { id } = await a.ok('POST', '/api/feedback', { k: 'bug', title: 'Mapa en blanco', x: 'Al girar el móvil.' });
     expect((await b.ok('POST', `/api/feedback/${id}/vote`)).n).toBe(2); await a.until(() => rig.app.db.get('select 1 from feedback where id=? and ai is not null', id)); await boss.ok('POST', `/api/admin/feedback/${id}`, { state: 'done', reply: 'Arreglado.' }); expect(await a.ok('GET', '/api/me')).toMatchObject({ cores: 350, done: ['bug'] }); expect((await a.ok('GET', '/api/me')).owned).toContain('title.bughunter');
-    reply = () => chat('Informe: todo bien.'); expect((await boss.ok('POST', '/api/admin/review')).x).toBe('Informe: todo bien.'); expect((await a.api('POST', '/api/admin/review')).s).toBe(403);
+    reply = () => chat('Informe: todo bien.'); expect((await boss.ok('POST', '/api/admin/review')).x).toBe('Informe: todo bien.'); expect(calls.at(-1)!.body).toContain('Dron: 120, '); expect((await a.api('POST', '/api/admin/review')).s).toBe(403);
   });
   it('saves and shares settings, and invites friends', async () => {
     const [a, b] = await people('Gil', 'Hel') as [Phone, Phone]; await befriend(a, b); await a.ok('POST', '/api/presets', { name: 'Nocturna', mode: 'classic', cfg: { pingSec: 45, durationMin: 1e9 }, shared: true }); const s = (await b.ok('GET', '/api/presets?shared=1')).find((p: { name: string }) => p.name === 'Nocturna'); expect(s.cfg).toMatchObject({ pingSec: 45, durationMin: 1440 });

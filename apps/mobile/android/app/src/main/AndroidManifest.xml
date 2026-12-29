@@ -45,7 +45,7 @@
                 <data android:pathPrefix="/u/" />
             </intent-filter>
 
-            <!-- The way back from signing in with Google. -->
+            <!-- The same, for links that start with the app's own name instead of the website's. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { challengeKeys, challengesFor, cleanSettings, LIMITS, MODE_IDS, MODES, type FriendRow, type Friendship, type ModeId, type Pov, type ReplayData } from '@sigilo/core';
 import { z } from 'zod';
 import type { Ai, Triage } from './ai.ts';
-import { oldEnough, type Auth } from './auth.ts';
+import type { Auth } from './auth.ts';
 import type { Chats, Draft } from './chat.ts';
 import type { Db } from './db.ts';
 import type { Env } from './env.ts';
@@ -24,7 +24,7 @@ export function routes(app: FastifyInstance, x: Ctx): void {
   const sync = (u: string, ...what: ('me' | 'friends' | 'chats' | 'comms' | 'feedback')[]): void => hub.to(u, { k: 'sync', what });
 
   app.get('/api/health', async () => ({ ok: true, v: env.version, rooms: rooms.byId.size, online: hub.conns.size }));
-  app.get('/api/config', async () => ({ v: env.version, ai: ai.on, google: auth.on, notice: db.kv('notice') ?? null }));
+  app.get('/api/config', async () => ({ v: env.version, ai: ai.on, mail: auth.post.on, notice: db.kv('notice') ?? null }));
 
   /* ---------- me ---------- */
   const friendRows = (u: string): FriendRow[] => db.all<{ b: string; s: Friendship }>('select b,s from links where a=? order by t desc', u).map((l) => ({ p: users.person(l.b), s: l.s }));
@@ -32,8 +32,7 @@ export function routes(app: FastifyInstance, x: Ctx): void {
   app.get('/api/sync', async (r) => { const u = me(r), room = rooms.room(u.id); return { me: users.me(u), friends: friendRows(u.id), chats: chats.list(u.id), comms: chats.communities(u.id), challenges: challenges(u), room: room?.m.s.code ?? null }; });
   app.get('/api/me', async (r) => users.me(me(r)));
   app.patch('/api/me', async (r) => {
-    const u = me(r), b = z.object({ name: lim(40).optional(), bio: lim(400).optional(), look: z.record(z.string(), z.unknown()).optional(), prefs: z.record(z.string(), z.unknown()).optional(), lang: z.enum(['es', 'en']).optional(), birth: z.number().int().min(1900).max(2100).optional() }).parse(r.body);
-    if (b.birth != null && u.birth == null) { if (!oldEnough(b.birth)) { const files = users.erase(u.id); await media.drop(files); hub.drop(u.id); throw new Oops(403, 'age'); } users.patch(u, { birth: b.birth }); }
+    const u = me(r), b = z.object({ name: lim(40).optional(), bio: lim(400).optional(), look: z.record(z.string(), z.unknown()).optional(), prefs: z.record(z.string(), z.unknown()).optional(), lang: z.enum(['es', 'en']).optional() }).parse(r.body);
     if (b.name != null) users.rename(u, b.name); if (b.bio != null) users.patch(u, { bio: clip(b.bio, LIMITS.bio) }); if (b.lang) users.patch(u, { lang: b.lang }); if (b.look) { const had = u.look.scan; users.setLook(u, b.look); if (u.look.scan && u.look.scan !== had && !u.life.scans) { u.life.scans = 1; users.patch(u, {}); users.achieve(u); } }
     if (b.prefs) { const p = { ...u.prefs, ...b.prefs }; for (const k of Object.keys(p)) if (p[k] === null) delete p[k]; if (JSON.stringify(p).length > 8000) throw new Oops(413, 'big'); users.patch(u, { prefs: p }); }
     const room = rooms.room(u.id), pl = room?.m.p(u.id); if (room && pl) { pl.look = u.look; pl.name = u.name; rooms.soon(room); } return users.me(u);

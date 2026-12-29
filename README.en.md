@@ -18,7 +18,7 @@ Real-life hide and seek, with your whole neighbourhood as the board. Some hide, 
 - **Android:** download [Sigilo.apk](https://github.com/VIcStyless/Sigilo/releases/latest/download/Sigilo.apk) and open it. Android 8 or later. It keeps working in your pocket.
 - **iPhone:** it is not on the App Store. [Releases](https://github.com/VIcStyless/Sigilo/releases/latest) has an unsigned `Sigilo.ipa` that you can install with AltStore or Sideloadly and your own Apple account. iOS 16 or later.
 
-You must be 14 or over. No email or phone number needed.
+You must be 14 or over. Play as a guest, with just a name and your year of birth, or sign in with an email and a password. The email is not stored, only a scrambled fingerprint that lets the server recognise it.
 
 ## What is in it
 
@@ -87,7 +87,7 @@ All of this is tested with the game's simulator, which plays the 22 modes, and o
 
 ## Development
 
-A TypeScript monorepo with [pnpm](https://pnpm.io). Needs Node 24 or later.
+A TypeScript monorepo with [pnpm](https://pnpm.io). Needs Node 24.7 or later.
 
 ```sh
 pnpm install
@@ -122,7 +122,8 @@ There is also a `fly.toml` for [Fly.io](https://fly.io). The app looks for the s
 |---|---|
 | `PUBLIC_URL` | The server's address, for links |
 | `GROQ_API_KEY` | Optional. A referee that answers questions, matches from a sentence, match stories and help sorting reports. Without it, everything works with built-in answers |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Sign in with Google. The redirect address is `PUBLIC_URL/api/auth/google/callback` |
+| `SMTP_USER`, `SMTP_PASS` | Optional. The account that sends a code to people who forget their password. With Gmail, `SMTP_PASS` is an [app password](https://support.google.com/accounts/answer/185833). Without them, people get back in with their recovery key |
+| `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | Optional. Another mail server and sender. By default, `smtp.gmail.com`, `465` and the account itself |
 | `MEDIA_MAX_MB` | Room for photos and recordings. When full, the oldest leave first |
 | `ANDROID_CERTS` | Fingerprint of the certificate you sign your Android version with |
 | `IP_HEADER` | With a proxy in front, the header where it writes the caller's address (`x-real-ip`, `x-forwarded-for`…). On Fly.io it is set by itself |

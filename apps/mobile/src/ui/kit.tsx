@@ -30,8 +30,10 @@ export function Sheet({ title, onClose, children, tall, foot, lock }: { title?: 
     <header onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) return; y0.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e.clientY - y0.current, false); }} onPointerUp={(e) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const d = e.clientY - y0.current; move(0, true); if (d > 90 && !lock) onClose(); }}><h2 id={id} className="grow">{title}</h2>{!lock && <IB icon={X} label={L('Cerrar', 'Close')} onClick={onClose} />}</header>
     <div className="body">{children}</div>{foot && <footer>{foot}</footer>}</div></>;
 }
-export function Field({ label, hint, err, area, ...p }: { label: string; hint?: ReactNode; err?: string | null; area?: boolean } & InputHTMLAttributes<HTMLInputElement>): ReactNode {
-  const id = useId(), Tag = (area ? 'textarea' : 'input') as 'input'; return <label className="field" htmlFor={id}><span>{label}</span><Tag id={id} autoComplete="off" {...p} aria-invalid={!!err} aria-describedby={err || hint ? `${id}h` : undefined} />{(err || hint) && <small id={`${id}h`} className={err ? 'err' : ''}>{err || hint}</small>}</label>;
+/** `end` is a button inside the box, at the end. */
+export function Field({ label, hint, err, area, end, ...p }: { label: string; hint?: ReactNode; err?: string | null; area?: boolean; end?: ReactNode } & InputHTMLAttributes<HTMLInputElement>): ReactNode {
+  const id = useId(), Tag = (area ? 'textarea' : 'input') as 'input', box = <label className="field" htmlFor={id}><span>{label}</span><Tag id={id} autoComplete="off" {...p} aria-invalid={!!err} aria-describedby={err || hint ? `${id}h` : undefined} />{(err || hint) && <small id={`${id}h`} className={err ? 'err' : ''}>{err || hint}</small>}</label>;
+  return end ? <div className="with-end">{box}{end}</div> : box;
 }
 export const Switch = ({ on, onChange, label, help, disabled }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; help?: ReactNode; disabled?: boolean }): ReactNode => <button type="button" className="sw" role="switch" aria-checked={on} disabled={disabled} onClick={() => { tap(); onChange(!on); }}><span className="t">{label}{help && <small>{help}</small>}</span><span className="k" /></button>;
 /** Slider with an optional curve, for ranges that go from metres to kilometres. */

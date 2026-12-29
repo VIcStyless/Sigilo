@@ -10,7 +10,7 @@ export const same = (a: string, b: string): boolean => { const x = Buffer.from(a
 /** No vowels that form words and no characters that look alike. */
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const code = (n: number): string => Array.from({ length: n }, () => ABC[randomInt(ABC.length)]).join('');
-/** Four groups of four, about 80 bits: enough to be the only key of an account without Google. */
+/** Four groups of four, about 80 bits: enough to be the only key of a guest. */
 export const recovery = (): string => [0, 1, 2, 3].map(() => code(4)).join('-');
 export const clip = (s: unknown, n: number): string => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n);
 

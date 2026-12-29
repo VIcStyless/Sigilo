@@ -34,7 +34,9 @@ const finger = spawn('xcodebuild', ['test-without-building', '-xctestrun', HAND,
 for (const t = Date.now(); !existsSync(join(dir, 'ready')); await sleep(300)) if (Date.now() - t > 180_000 || finger.exitCode != null) { console.log(said); throw new Error('the hand did not start'); }
 
 try {
-  step('account'); await open(); await sleep(6000); await shot('1-welcome'); await tap('Jugar', '40'); ok(await hand('type', 'Nombre', { v: 'Manzana' }) === '', 'writes the name, and sees it'); await shot('2-keyboard'); ok(await hand('type', 'Año de nacimiento', { v: '2000' }) === '', 'and the year'); await shot('2-keyboard-2'); await tap('Crear jugador'); await tap('Lo tengo');
+  step('account'); await open(); await sleep(6000); await shot('1-welcome'); await tap('Continuar con correo', '40'); await tap('Crear una cuenta');
+  for (const [i, [box, v]] of ([['Nombre', 'Manzana'], ['Año de nacimiento', '2000'], ['Correo', 'manzana@example.com'], ['Contraseña', 'farol-azul-31']] as const).entries()) { const r = await hand('type', box, { v }); ok(r === '', `${box}: written and in sight`, r ?? 'missing'); await shot(`2-keyboard-${i + 1}`); }
+  await tap('Crear cuenta'); await hand('alert', 'Not Now|Ahora no', { wait: '3' }); await tap('Ya la he guardado');
   const h = await new Phone(API, 'Vega').signup(), c = await new Phone(API, 'Olmo').signup(); await h.live(); await c.live();
   const { code } = await h.ok('POST', '/api/rooms', { mode: 'classic', area: { kind: 'circle', c: BASE, r: 400 }, cfg: { hideSec: 0, durationMin: 30, pingSec: 60 }, name: 'Prueba' }); await h.join(code); await c.join(code); const near = setInterval(() => { h.at(20); c.at(-150); }, 2000); near.unref();
 

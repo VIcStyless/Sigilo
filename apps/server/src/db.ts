@@ -54,6 +54,13 @@ create table kv(k text primary key, v text not null, t integer not null) strict;
 `, `
 create table povs(id text primary key references media on delete cascade, match text not null, user text not null references users on delete cascade, t integer not null, dur integer not null, side text not null, snd integer not null, unique(match, user, t)) strict;
 create index media_age on media(kind, t);
+`, `
+-- Email instead of Google. The address itself is never stored: 'mail' is a keyed hash that finds the account and 'hint' what its owner sees.
+update users set google=null;
+alter table users rename column google to mail;
+alter table users add column hint text;
+alter table users add column pass text;
+create table resets(user text primary key references users on delete cascade, code text not null, t integer not null, tries integer not null default 0) strict, without rowid;
 `];
 
 type Row = Record<string, unknown>;

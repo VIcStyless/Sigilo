@@ -57,7 +57,6 @@ export async function share(o: { title: string; text: string; url?: string }): P
 }
 export async function copy(s: string): Promise<boolean> { try { await navigator.clipboard.writeText(s); return true; } catch { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
 export async function openPage(url: string): Promise<void> { if (isNative) await Browser.open({ url, toolbarColor: '#070b0a' }); else location.href = url; }
-export const closePage = (): void => { if (isNative) void Browser.close().catch(() => {}); };
 export function onLink(f: (url: string) => void): void { if (!isNative) return; void App.addListener('appUrlOpen', (e) => f(e.url)); void App.getLaunchUrl().then((u) => { if (u?.url) f(u.url); }); }
 const backs: (() => boolean)[] = [];
 /** The newest handler that returns true keeps the press; with none, the app goes to the background. */

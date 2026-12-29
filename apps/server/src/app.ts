@@ -24,7 +24,7 @@ const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; wor
 export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } = {}): Promise<App> {
   const web = Fastify({ logger: o.quiet ? false : { level: 'warn' }, bodyLimit: 512 * 1024, forceCloseConnections: true });
   const db = new Db(o.memory ? null : env.data); let key = db.kv('secret'); if (!key) { key = token(); db.put('secret', key); }
-  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data, env.mediaMax), ai = new Ai(env, db), auth = new Auth(env, users), ipOf = origin(env.ipHeader);
+  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data, env.mediaMax), ai = new Ai(env, db), auth = new Auth(env, users, hub, key), ipOf = origin(env.ipHeader);
   const ctx: Ctx = { env, db, users, hub, rooms, chats, media, ai, auth };
 
   web.addHook('onRequest', async (r, res) => {
@@ -63,7 +63,6 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
     binary(c, b) { if (b[0] === 1) rooms.frame(c.user, b.subarray(1)); },
     message(c, m) {
       try {
-        if (m.k !== 'clock' && m.k !== 'hello' && users.get(c.user).birth == null) throw new Oops(403, 'birth');
         switch (m.k) {
           case 'clock': c.send({ k: 'clock', c: m.c, s: Date.now() }); break;
           case 'join': if (!hub.lim.take(`join:${c.user}`, 12, 0.2)) throw new Oops(429, 'slow'); rooms.enter(c, rooms.join(c.user, clip(m.code, 8).toUpperCase())); break;

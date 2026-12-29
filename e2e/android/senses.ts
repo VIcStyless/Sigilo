@@ -6,7 +6,7 @@ const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787'; limit(slow > 
 await adb('reverse', 'tcp:8787', 'tcp:8787'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 600000');
 await fresh(); await fix(BASE[0], BASE[1]); await sleep(2500); await sh(`am start -W -n ${MAIN}`);
 let d = await device(), p = await page(d);
-await p.getByRole('button', { name: 'Jugar', exact: true }).click(); await p.getByLabel('Nombre').fill('Droide'); await p.getByLabel('Año de nacimiento').fill('2000'); await p.getByRole('button', { name: 'Crear jugador' }).click(); await p.getByRole('button', { name: 'Lo tengo' }).click(); await sleep(800);
+await p.getByRole('button', { name: 'Jugar como invitado' }).click(); await p.getByLabel('Nombre').fill('Droide'); await p.getByLabel('Año de nacimiento').fill('2000'); await p.getByRole('button', { name: 'Crear jugador' }).click(); await p.getByRole('button', { name: 'Ya la he guardado' }).click(); await sleep(800);
 const plug = <T>(m: string, a: object = {}): Promise<T> => p.evaluate(([k, x]) => (window as any).Capacitor.Plugins.Tracker[k as string](x), [m, a] as const) as Promise<T>;
 
 console.log('status', await plug('status'));

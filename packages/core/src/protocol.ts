@@ -15,7 +15,9 @@ export interface Person { id: string; name: string; tag: string; look: Look; lev
 export type Friendship = 'friend' | 'in' | 'out' | 'blocked';
 export interface FriendRow { p: Person; s: Friendship; chat?: string; code?: string }
 export interface Me extends Person {
-  xp: number; cores: number; owned: string[]; life: Lifetime; done: string[]; google: boolean; created: number; lang: Lang; prefs: Record<string, unknown>; birth: number | null; muted: number;
+  xp: number; cores: number; owned: string[]; life: Lifetime; done: string[]; created: number; lang: Lang; prefs: Record<string, unknown>; birth: number; muted: number;
+  /** what its owner sees of the email, such as v•••@gmail.com; null for a guest */
+  mail: string | null;
 }
 export interface Profile { p: Person; life: Lifetime; done: Achievement['id'][]; created: number; s: Friendship | null; same: number }
 
@@ -93,6 +95,6 @@ export interface ReplayData { id: string; code: string; mode: ModeId; at: number
 export interface Pov { id: string; who: string; t: number; dur: number; side: 'back' | 'front'; snd: boolean }
 
 /* ---------- limits shared by both ends ---------- */
-export const LIMITS = { name: 24, bio: 160, text: 2000, say: 240, group: 64, media: 2_500_000, voice: 120, scan: 4_000_000, pov: 4_000_000, povMine: 150_000_000, povMatch: 600_000_000, opts: 10, bug: 4000, minAge: 14 } as const;
+export const LIMITS = { name: 24, bio: 160, text: 2000, say: 240, group: 64, media: 2_500_000, voice: 120, scan: 4_000_000, pov: 4_000_000, povMine: 150_000_000, povMatch: 600_000_000, opts: 10, bug: 4000, minAge: 14, pass: 8 } as const;
 export const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,22}[\p{L}\p{N}.]$/u;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;

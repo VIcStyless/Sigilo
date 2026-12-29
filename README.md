@@ -18,7 +18,7 @@ Escondite en la vida real, con tu barrio entero de tablero. Unos se esconden, ot
 - **Android:** descarga [Sigilo.apk](https://github.com/VIcStyless/Sigilo/releases/latest/download/Sigilo.apk) y ábrelo. Android 8 o posterior. Sigue funcionando en el bolsillo.
 - **iPhone:** no está en la App Store. En [Releases](https://github.com/VIcStyless/Sigilo/releases/latest) hay un `Sigilo.ipa` sin firmar que se instala con AltStore o Sideloadly y tu propia cuenta de Apple. iOS 16 o posterior.
 
-Hace falta tener 14 años. No se pide correo ni teléfono.
+Hace falta tener 14 años. Se entra como invitado, solo con un nombre y el año de nacimiento, o con correo y contraseña. El correo no se guarda, solo una huella cifrada que sirve para reconocerlo.
 
 ## Qué trae
 
@@ -87,7 +87,7 @@ Todo esto se prueba con el simulador del juego, que recorre los 22 modos, y en u
 
 ## Desarrollo
 
-Monorepo en TypeScript con [pnpm](https://pnpm.io). Hace falta Node 24 o posterior.
+Monorepo en TypeScript con [pnpm](https://pnpm.io). Hace falta Node 24.7 o posterior.
 
 ```sh
 pnpm install
@@ -122,7 +122,8 @@ También hay un `fly.toml` para [Fly.io](https://fly.io). La app busca el servid
 |---|---|
 | `PUBLIC_URL` | Dirección del servidor, para los enlaces |
 | `GROQ_API_KEY` | Opcional. Árbitro que responde dudas, partidas a partir de una frase, crónicas y ayuda para ordenar denuncias. Sin ella todo funciona con respuestas propias |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Opcionales. Entrar con Google. La dirección de retorno es `PUBLIC_URL/api/auth/google/callback` |
+| `SMTP_USER`, `SMTP_PASS` | Opcionales. Cuenta desde la que se envía un código a quien olvida la contraseña. Con Gmail, `SMTP_PASS` es una [contraseña de aplicación](https://support.google.com/accounts/answer/185833). Sin ellas se vuelve a entrar con la clave de recuperación |
+| `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | Opcionales. Otro servidor de correo y otro remitente. Por defecto, `smtp.gmail.com`, `465` y la propia cuenta |
 | `MEDIA_MAX_MB` | Espacio para fotos y grabaciones. Al llenarse se van las más antiguas |
 | `ANDROID_CERTS` | Huella del certificado con el que firmas tu versión de Android |
 | `IP_HEADER` | Si hay un proxy delante, cabecera donde escribe la dirección de quien llama (`x-real-ip`, `x-forwarded-for`…). En Fly.io se pone sola |

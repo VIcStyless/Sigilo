@@ -11,7 +11,7 @@ import { back, dropToast, home, setView, toast, useStore, type Screen, type Tab 
 import { lookOf, mountStage, stage } from './map/host.ts';
 import { ask, Asker, Btn, Busy, Face } from './ui/kit.tsx';
 import { Home } from './screens/Home.tsx';
-import { Birth, Welcome } from './screens/Welcome.tsx';
+import { Welcome } from './screens/Welcome.tsx';
 import { Match } from './screens/Match.tsx';
 
 const Chats = lazy(() => import('./screens/Chats.tsx').then((m) => ({ default: m.Chats }))), Chat = lazy(() => import('./screens/Chat.tsx').then((m) => ({ default: m.Chat }))), Comms = lazy(() => import('./screens/Comms.tsx').then((m) => ({ default: m.Comms }))), Comm = lazy(() => import('./screens/Comms.tsx').then((m) => ({ default: m.Comm })));
@@ -23,7 +23,7 @@ const Settings = lazy(() => import('./screens/Settings.tsx').then((m) => ({ defa
 
 export function route(s: Screen): ReactNode {
   switch (s.k) {
-    case 'create': return <Create />; case 'chat': return <Chat id={s.id} />; case 'person': return <People id={s.id} />; case 'replay': return <Replay id={s.id} />; case 'settings': return <Settings />; case 'guide': return <Guide {...(s.card && { card: s.card })} />; case 'ask': return <AskBot />; case 'scan': return <Scan />;
+    case 'create': return <Create />; case 'chat': return <Chat id={s.id} />; case 'person': return <People id={s.id} />; case 'replay': return <Replay id={s.id} />; case 'settings': return <Settings {...(s.open && { open: s.open })} />; case 'guide': return <Guide {...(s.card && { card: s.card })} />; case 'ask': return <AskBot />; case 'scan': return <Scan />;
     case 'comm': return <Comm id={s.id} />; case 'feedback': return <Feedback {...(s.tab && { tab: s.tab })} />; case 'friends': return <Friends />; case 'admin': return <Admin />; case 'history': return <History />; case 'awards': return <Awards />; case 'top': return <Top />; case 'privacy': return <Privacy />; case 'qr': return <MyQr />;
   }
 }
@@ -77,7 +77,7 @@ export function App(): ReactNode {
   // With the app closed, the phone asks for unread messages now and then.
   useEffect(() => { if (hasTracker) void Tracker.inbox({ url: `${SERVER}/api/inbox`, tok: uid ? getToken() : '', lang: getLang() }).catch(() => {}); }, [uid]);
   const news = useStore((s) => isNative && s.boot === 'in' && !s.view && later(s.conf.v, __VERSION__)); useEffect(() => { if (news) toast(L('Hay una versión nueva de Sigilo', 'There is a new version of Sigilo'), 'info', { x: L('Descargar', 'Download'), f: () => void getApp() }); }, [news]);
-  const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), young = useStore((s) => !!s.me && s.me.birth == null);
-  return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? (young ? <Birth /> : <Shell />) : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
+  const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view);
+  return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? <Shell /> : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
 }
 const Old = (): ReactNode => <div className="dialog"><div><h2>{L('Hay una versión nueva', 'There is a new version')}</h2><p className="dim">{L('Esta ya no puede hablar con el servidor. Actualiza Sigilo para seguir jugando.', 'This one can no longer talk to the server. Update Sigilo to keep playing.')}</p><Btn kind="main" onClick={() => (isNative ? getApp() : location.reload())}>{L('Actualizar', 'Update')}</Btn></div></div>;

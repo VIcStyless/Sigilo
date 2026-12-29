@@ -1,11 +1,12 @@
 import { ACHIEVEMENTS, cleanLook, COSMETICS, emptyLife, levelOf, levelReward, NAME_RE, starterLook, type Friendship, type Lang, type Lifetime, type Look, type Me, type Person, type Presence, type Profile } from '@sigilo/core';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Db } from './db.ts';
-import { clip, code, id, need, Oops, recovery, sha, token } from './util.ts';
+import { clip, code, id, need, Oops, recovery, same, sha, token } from './util.ts';
 
 export interface User {
-  id: string; name: string; tag: string; look: Look; bio: string; xp: number; cores: number; life: Lifetime; done: string[]; google: string | null; lang: Lang; prefs: Record<string, unknown>;
-  birth: number | null; role: 'admin' | 'mod' | null; created: number; seen: number; muted: number; banned: number; tz: number;
+  id: string; name: string; tag: string; look: Look; bio: string; xp: number; cores: number; life: Lifetime; done: string[]; lang: Lang; prefs: Record<string, unknown>;
+  /** a keyed hash of the address, and a hint such as v•••@gmail.com for its owner */
+  mail: string | null; hint: string | null; birth: number; role: 'admin' | 'mod' | null; created: number; seen: number; muted: number; banned: number; tz: number;
 }
 type Raw = Omit<User, 'look' | 'life' | 'done' | 'prefs'> & { look: string; life: string; done: string; prefs: string };
 
@@ -19,7 +20,7 @@ export class Users {
 
   find(uid: string): User | null {
     const hit = this.cache.get(uid); if (hit) return hit;
-    const r = this.db.get<Raw>('select id,name,tag,look,bio,xp,cores,life,done,google,lang,prefs,birth,role,created,seen,muted,banned,tz from users where id=?', uid); if (!r) return null;
+    const r = this.db.get<Raw>('select id,name,tag,look,bio,xp,cores,life,done,mail,hint,lang,prefs,birth,role,created,seen,muted,banned,tz from users where id=?', uid); if (!r) return null;
     const u: User = { ...r, look: JSON.parse(r.look), life: { ...emptyLife(), ...JSON.parse(r.life) }, done: JSON.parse(r.done), prefs: JSON.parse(r.prefs) };
     this.cache.set(uid, u); if (this.cache.size > 5000) this.cache.delete(this.cache.keys().next().value!);
     return u;
@@ -27,21 +28,31 @@ export class Users {
   get(uid: string): User { return need(this.find(uid), 'user'); }
   byTag(s: string): User | null { const m = /^(.+)#([A-Z0-9]{4})$/i.exec(s.trim()); const r = m && this.db.get<{ id: string }>('select id from users where name=? collate nocase and tag=?', m[1]!.trim(), m[2]!.toUpperCase()); return r ? this.find(r.id) : null; }
   private save(u: User): void {
-    this.db.run('update users set name=?,tag=?,look=?,bio=?,xp=?,life=?,done=?,google=?,lang=?,prefs=?,birth=?,role=?,seen=?,muted=?,banned=?,tz=? where id=?',
-      u.name, u.tag, JSON.stringify(u.look), u.bio, u.xp, JSON.stringify(u.life), JSON.stringify(u.done), u.google, u.lang, JSON.stringify(u.prefs), u.birth, u.role, u.seen, u.muted, u.banned, u.tz, u.id);
+    this.db.run('update users set name=?,tag=?,look=?,bio=?,xp=?,life=?,done=?,mail=?,hint=?,lang=?,prefs=?,role=?,seen=?,muted=?,banned=?,tz=? where id=?',
+      u.name, u.tag, JSON.stringify(u.look), u.bio, u.xp, JSON.stringify(u.life), JSON.stringify(u.done), u.mail, u.hint, u.lang, JSON.stringify(u.prefs), u.role, u.seen, u.muted, u.banned, u.tz, u.id);
   }
   private freeTag(name: string): string { for (let i = 0; i < 60; i++) { const c = code(4); if (!this.db.get('select 1 from users where name=? collate nocase and tag=?', name, c)) return c; } throw new Oops(409, 'name'); }
   static name(s: unknown): string { const n = clip(s, 24).normalize('NFC').replace(/\s+/g, ' '); if (!NAME_RE.test(n)) throw new Oops(400, 'name'); return n; }
 
-  create(o: { name: string; birth: number | null; lang: Lang; google?: string }): { user: User; code: string } {
+  create(o: { name: string; birth: number; lang: Lang; mail?: string; hint?: string; pass?: string }): { user: User; code: string } {
     const uid = id(12), now = Date.now(), c = recovery(), name = Users.name(o.name);
-    this.db.run('insert into users(id,name,tag,look,life,google,lang,birth,created,seen,code) values(?,?,?,?,?,?,?,?,?,?,?)', uid, name, this.freeTag(name), JSON.stringify(starterLook(uid)), JSON.stringify(emptyLife()), o.google ?? null, o.lang, o.birth, now, now, sha(c));
+    this.db.run('insert into users(id,name,tag,look,life,mail,hint,pass,lang,birth,created,seen,code) values(?,?,?,?,?,?,?,?,?,?,?,?,?)', uid, name, this.freeTag(name), JSON.stringify(starterLook(uid)), JSON.stringify(emptyLife()), o.mail ?? null, o.hint ?? null, o.pass ?? null, o.lang, o.birth, now, now, sha(c));
     this.earn(uid, 100, 'welcome', 'welcome');
     return { user: this.get(uid), code: c };
   }
   newCode(uid: string): string { const c = recovery(); this.db.run('update users set code=? where id=?', sha(c), uid); return c; }
   byCode(c: string): User | null { const r = this.db.get<{ id: string }>('select id from users where code=?', sha(c.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-'))); return r ? this.find(r.id) : null; }
-  byGoogle(sub: string): User | null { const r = this.db.get<{ id: string }>('select id from users where google=?', sub); return r ? this.find(r.id) : null; }
+  byMail(h: string): User | null { const r = this.db.get<{ id: string }>('select id from users where mail=?', h); return r ? this.find(r.id) : null; }
+  /** The password's hash stays out of User, so it cannot end up anywhere by mistake. */
+  pass(uid: string): string | null { return this.db.get<{ pass: string | null }>('select pass from users where id=?', uid)?.pass ?? null; }
+  setPass(uid: string, hash: string): void { this.db.run('update users set pass=? where id=?', hash, uid); this.db.run('delete from resets where user=?', uid); }
+  reset(uid: string, code: string): void { this.db.run('insert into resets values(?,?,?,0) on conflict(user) do update set code=excluded.code, t=excluded.t, tries=0', uid, code, Date.now()); }
+  /** Five guesses for each code, and it only works once. */
+  redeem(uid: string, code: string, ms: number): boolean {
+    const q = this.db.get<{ code: string; t: number; tries: number }>('select code,t,tries from resets where user=?', uid); if (!q || q.tries >= 5 || Date.now() - q.t > ms) return false;
+    const ok = same(q.code, code); this.db.run(ok ? 'delete from resets where user=?' : 'update resets set tries=tries+1 where user=?', uid); return ok;
+  }
+  dropCode(uid: string): void { this.db.run('update users set code=null where id=?', uid); }
   patch(u: User, x: Partial<User>): void { Object.assign(u, x); this.save(u); }
   rename(u: User, name: unknown): void { const n = Users.name(name); if (n === u.name) return; u.tag = n.toLowerCase() === u.name.toLowerCase() ? u.tag : this.freeTag(n); u.name = n; this.save(u); }
 
@@ -53,7 +64,10 @@ export class Users {
     const now = Date.now(); if (now - s.seen > 3_600_000) { this.db.run('update sessions set seen=? where hash=?', now, h); this.db.run('update users set seen=? where id=?', now, s.user); }
     const u = this.find(s.user); return u && u.banned <= now ? u : null;
   }
-  logout(tok: string, all = false): void { const h = sha(tok), s = this.db.get<{ user: string }>('select user from sessions where hash=?', h); if (s) this.db.run(all ? 'delete from sessions where user=?' : 'delete from sessions where hash=?', all ? s.user : h); }
+  logout(tok: string): void { this.db.run('delete from sessions where hash=?', sha(tok)); }
+  alive(hash: string): boolean { return !!this.db.get('select 1 from sessions where hash=?', hash); }
+  /** Every phone but the one that asks. */
+  logoutAll(uid: string, but = ''): void { this.db.run('delete from sessions where user=? and hash<>?', uid, sha(but)); }
   /** Everything that belongs to the account goes. Messages stay without an author so other people's chats keep their sense. */
   erase(uid: string): string[] {
     const files = this.db.all<{ id: string }>('select id from media where user=?', uid).map((r) => r.id);
@@ -81,7 +95,7 @@ export class Users {
     return { id: u.id, name: u.name, tag: u.tag, look: u.look, level: levelOf(u.xp).level, ...(u.bio && { bio: u.bio }), ...(u.role && { role: u.role }), ...(u.prefs.hidden !== true && { on: this.presence(uid) }) };
   }
   me(u: User): Me {
-    return { ...this.person(u.id), on: 'on', xp: u.xp, cores: u.cores, owned: this.db.all<{ item: string }>('select item from owned where user=?', u.id).map((r) => r.item), life: u.life, done: u.done, google: !!u.google, created: u.created, lang: u.lang, prefs: u.prefs, birth: u.birth, muted: u.muted };
+    return { ...this.person(u.id), on: 'on', xp: u.xp, cores: u.cores, owned: this.db.all<{ item: string }>('select item from owned where user=?', u.id).map((r) => r.item), life: u.life, done: u.done, mail: u.hint, created: u.created, lang: u.lang, prefs: u.prefs, birth: u.birth, muted: u.muted };
   }
   profile(uid: string, viewer: string): Profile {
     const u = this.get(uid); const l = this.db.get<{ s: Friendship }>('select s from links where a=? and b=?', viewer, uid);

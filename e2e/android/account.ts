@@ -1,0 +1,20 @@
+// An account with email and password in the emulator, written with the phone's own keyboard: nothing may end up behind it.
+import { BASE } from '../../apps/server/test/kit.ts';
+import { adb, device, done, fix, fresh, limit, MAIN, ok, page, PKG, sh, shot, sleep, slow } from './droid.ts';
+
+const OUT = process.argv[2] ?? '.', mail = `droide.${Date.now().toString(36)}@example.com`, pass = 'farol-azul-31'; limit(slow > 1 ? 6 : 3, OUT);
+await adb('reverse', 'tcp:8787', 'tcp:8787'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 600000');
+await fresh(); await fix(BASE[0], BASE[1]); await sh(`am start -W -n ${MAIN}`); let d = await device(), p = await page(d);
+const press = (name: string): Promise<void> => p.getByRole('button', { name, exact: true }).click(), me = () => p.evaluate(async () => { const t = (await (window as any).Capacitor.Plugins.Preferences.get({ key: 'tok' })).value; return t ? (await fetch('http://localhost:8787/api/me', { headers: { authorization: `Bearer ${t}` } })).json() : null; }) as Promise<{ id: string; name: string; mail: string | null } | null>;
+const keys = async (): Promise<boolean> => /mInputShown=true/.test(await sh('dumpsys input_method | grep mInputShown')), inside = (): Promise<void> => p.getByText('Crear partida').first().waitFor();
+/** Touches a field, writes with the keyboard and says whether the field can be seen meanwhile. */
+const write = async (label: string, x: string): Promise<void> => {
+  const f = p.locator('label.field', { hasText: label }).locator('input'); await f.click(); for (let i = 0; i < 20 && !(await keys()); i++) await sleep(150 * slow); await sleep(600 * slow); await sh(`input text '${x}'`); for (let i = 0; i < 30 && (await f.inputValue()) !== x; i++) await sleep(100 * slow);
+  const at = await f.evaluate((e) => { const r = e.getBoundingClientRect(), v = visualViewport!; return { top: Math.round(r.top - v.offsetTop), end: Math.round(r.bottom - v.offsetTop), room: Math.round(v.height), on: document.activeElement === e }; }); ok(at.on && at.top >= 0 && at.end <= at.room && (await f.inputValue()) === x, `${label}: written and in sight`, at);
+};
+await press('Continuar con correo'); await write('Correo', mail); ok(await keys(), 'the keyboard is open'); await shot(`${OUT}/a1.png`); await write('Contraseña', pass); await sh('input keyevent KEYCODE_ENTER'); ok(await p.getByText('El correo o la contraseña no son correctos.').waitFor().then(() => true, () => false), 'its Enter key sends the form');
+await press('Crear una cuenta'); await write('Nombre', 'Droide'); await write('Año de nacimiento', '2000'); await shot(`${OUT}/a2.png`); await p.locator('label.field', { hasText: 'Contraseña' }).locator('input').click(); await sleep(900 * slow); await shot(`${OUT}/a3.png`);
+await sh('input keyevent KEYCODE_BACK'); await sleep(700 * slow); await press('Crear cuenta'); await Promise.race([inside(), p.getByText('Guarda esta clave').waitFor()]); if (await p.getByText('Guarda esta clave').isVisible()) { await shot(`${OUT}/a4.png`); await press('Ya la he guardado'); } await inside(); const a = await me(); ok(a?.mail === 'd•••@example.com' && a.name === 'Droide', 'the account exists', a && { name: a.name, mail: a.mail });
+await d.close(); await sh(`am force-stop ${PKG}`); await sleep(800); await sh(`am start -W -n ${MAIN}`); d = await device(); p = await page(d); await inside(); ok((await me())?.id === a?.id, 'still inside after closing the app');
+await p.getByRole('button', { name: 'Tú', exact: true }).first().click(); await p.getByRole('button', { name: 'Ajustes' }).click(); await p.getByText('d•••@example.com').waitFor(); await p.getByRole('button', { name: 'Cerrar sesión', exact: true }).click(); await p.locator('.pop').getByRole('button', { name: 'Cerrar sesión' }).click(); await press('Continuar con correo');
+await write('Correo', mail); await write('Contraseña', pass); await sh('input keyevent KEYCODE_ENTER'); await inside(); ok((await me())?.id === a?.id, 'and signs in again'); await d.close(); done();

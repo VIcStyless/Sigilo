@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
@@ -9,9 +10,25 @@ import { env, type Env } from '../src/env.ts';
 export const BASE: LngLat = [2.1874, 41.3881];
 export interface Rig { app: App; url: string; dir: string; stop(): Promise<void> }
 export async function serve(over: Partial<Env> = {}, dir = mkdtempSync(join(tmpdir(), 'sigilo-'))): Promise<Rig> {
-  const app = await build(env({ data: dir, web: join(dir, 'web'), groqKey: '', googleId: '', googleSecret: '', admins: [], ...over }), { quiet: true });
+  const app = await build(env({ data: dir, web: join(dir, 'web'), groqKey: '', smtp: { host: '127.0.0.1', port: 1, user: '', pass: '', from: '' }, admins: [], ...over }), { quiet: true });
   await app.web.listen({ port: 0, host: '127.0.0.1' }); const a = app.web.server.address() as { port: number };
   return { app, dir, url: `http://127.0.0.1:${a.port}`, async stop() { await app.stop(); rmSync(dir, { recursive: true, force: true }); } };
+}
+/** A mail server that delivers nothing and keeps everything. `no` answers one command with an error. */
+export interface Letter { to: string; head: string; text: string }
+export async function mailbox(port = 0): Promise<{ port: number; got: Letter[]; no: { cmd: string }; stop(): void }> {
+  const got: Letter[] = [], no = { cmd: '' }, srv = createServer((s) => {
+    let buf = '', to = '', body = false; const say = (x: string): void => { s.write(`${x}\r\n`); }; say('220 fake ready'); s.on('error', () => {});
+    s.on('data', (d) => {
+      buf += String(d);
+      for (;;) {
+        const at = buf.indexOf(body ? '\r\n.\r\n' : '\r\n'); if (at < 0) return; const x = buf.slice(0, at), cmd = x.split(/[ :]/)[0]!.toUpperCase(); buf = buf.slice(at + (body ? 5 : 2));
+        if (body) { body = false; const [head = '', text = ''] = x.split('\r\n\r\n'); got.push({ to, head, text: Buffer.from(text, 'base64').toString() }); say('250 kept'); continue; }
+        if (cmd === no.cmd) say('550 no'); else if (cmd === 'EHLO') say('250-fake greets you\r\n250-SIZE 1000000\r\n250 AUTH PLAIN LOGIN'); else if (cmd === 'AUTH') say('235 come in'); else if (cmd === 'DATA') { body = true; say('354 go on'); } else if (cmd === 'QUIT') { say('221 bye'); s.end(); } else { if (cmd === 'RCPT') to = /<(.*)>/.exec(x)![1]!; say('250 ok'); }
+      }
+    });
+  });
+  await new Promise<void>((r) => srv.listen(port, '127.0.0.1', r)); return { port: (srv.address() as { port: number }).port, got, no, stop: () => { srv.close(); } };
 }
 /** A phone: REST plus a live connection that rebuilds the view from patches, like the real app. */
 export class Phone {

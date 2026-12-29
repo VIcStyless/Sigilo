@@ -11,7 +11,7 @@ if (cmd === 'grant') {
   users.patch(u, { role }); console.log(`${u.name}#${u.tag}: ${role ?? 'sin rol'}. Reinicia el servidor para que lo vea.`); db.close();
 } else {
   const app = await build(cfg); await app.web.listen({ port: cfg.port, host: cfg.host });
-  console.log(`Sigilo ${cfg.version} en ${cfg.url} · IA ${app.ai.on ? 'activa' : 'sin clave'} · Google ${app.auth.on ? 'activo' : 'sin configurar'}`);
+  console.log(`Sigilo ${cfg.version} en ${cfg.url} · IA ${app.ai.on ? 'activa' : 'sin clave'} · correo ${app.auth.post.on ? 'activo' : 'sin configurar'}`);
   let going = false; const bye = (): void => { if (going) return; going = true; void app.stop().finally(() => process.exit(0)); setTimeout(() => process.exit(1), 8000).unref(); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);
   process.on('unhandledRejection', (e) => console.error('unhandled', e)); process.on('uncaughtException', (e) => console.error('uncaught', e));

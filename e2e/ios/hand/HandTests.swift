@@ -23,9 +23,16 @@ final class HandTests: XCTestCase {
     /// `x` may hold several possible names separated by bars: the first one on screen is used.
     /// A text box is read together with its help, so there the beginning is enough.
     private func find(_ a: XCUIApplication, _ x: String, _ wait: Double, _ kind: XCUIElement.ElementType = .any) -> XCUIElement? {
-        let p = kind == .textField || kind == .textView ? NSPredicate(format: "label BEGINSWITH %@", x) : NSPredicate(format: "label IN %@", x.components(separatedBy: "|"))
+        let p = kind == .textField || kind == .secureTextField || kind == .textView ? NSPredicate(format: "label BEGINSWITH %@", x) : NSPredicate(format: "label IN %@", x.components(separatedBy: "|"))
         let q = a.descendants(matching: kind).matching(p).firstMatch
         return q.waitForExistence(timeout: wait) ? q : nil
+    }
+
+    /// A text box of any kind: plain, for passwords or with several lines.
+    private func box(_ x: String, _ wait: Double) -> XCUIElement? {
+        let end = Date().addingTimeInterval(wait)
+        repeat { for k in [XCUIElement.ElementType.textField, .secureTextField, .textView] { if let e = find(app, x, 0.2, k) { return e } } } while Date() < end
+        return nil
     }
 
     private func run(_ c: [String: String]) -> String? {
@@ -36,9 +43,9 @@ final class HandTests: XCTestCase {
         case "tap": guard let e = find(app, x, wait) else { return nil }; let name = e.label; e.tap(); return name
         case "see": return find(app, x, wait)?.label
         case "type":
-            guard let e = find(app, x, wait, .textField) ?? find(app, x, 1, .textView) else { return nil }
+            guard let e = box(x, wait) else { return nil }
             e.tap(); Thread.sleep(forTimeInterval: 1.2); let keys = app.keyboards.firstMatch
-            let box = e.frame, top = keys.exists ? keys.frame.minY : .infinity; e.typeText(c["v"] ?? ""); return box.maxY > top ? "behind the keyboard: \(box) \(top)" : ""
+            let at = e.frame, top = keys.exists ? keys.frame.minY : .infinity; e.typeText(c["v"] ?? ""); return at.maxY > top ? "behind the keyboard: \(at) \(top)" : ""
         case "alert": guard let b = find(phone, x, wait, .button) else { return nil }; b.tap(); return x
         case "home": XCUIDevice.shared.press(.home); return "home"
         // There is no public way to press the side button in a test.
