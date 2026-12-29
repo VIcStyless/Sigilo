@@ -11,14 +11,11 @@ COPY apps/mobile/package.json apps/mobile/
 RUN pnpm install --frozen-lockfile
 COPY packages packages
 COPY apps apps
-ARG APP_VERSION=dev
-ENV APP_VERSION=$APP_VERSION
 RUN cd apps/mobile && node scripts/models.mjs && WEB=1 npx vite build && cd ../server && npm run build
 
 FROM node:26-slim
 WORKDIR /app
-ARG APP_VERSION=dev
-ENV NODE_ENV=production APP_VERSION=$APP_VERSION PORT=8080 DATA_DIR=/data WEB_DIR=/app/web
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/web
 COPY --from=build /src/apps/server/dist/server.js ./
 COPY --from=build /src/apps/mobile/dist ./web
 COPY LICENSE LICENSE-EXCEPTION.md ./

@@ -17,4 +17,4 @@ OUT="$(mktemp -d)"; cp apps/mobile/android/app/build/outputs/apk/release/app-rel
 (cd "$OUT" && sha256sum Sigilo.apk > SHA256SUMS.txt)
 git tag "v$V"; git push -q origin main "v$V"
 gh release create "v$V" "$OUT/Sigilo.apk" "$OUT/SHA256SUMS.txt" --title "Sigilo $V" --notes-file "$NOTES"
-fly deploy --ha=false --yes --build-arg APP_VERSION="$V"
+fly deploy --ha=false --yes

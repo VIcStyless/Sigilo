@@ -125,6 +125,7 @@ There is also a `fly.toml` for [Fly.io](https://fly.io). The app looks for the s
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Sign in with Google. The redirect address is `PUBLIC_URL/api/auth/google/callback` |
 | `MEDIA_MAX_MB` | Room for photos and recordings. When full, the oldest leave first |
 | `ANDROID_CERTS` | Fingerprint of the certificate you sign your Android version with |
+| `IP_HEADER` | With a proxy in front, the header where it writes the caller's address (`x-real-ip`, `x-forwarded-for`…). On Fly.io it is set by itself |
 
 To become an administrator: `node server.js grant admin "Name#ABCD"` and restart.
 

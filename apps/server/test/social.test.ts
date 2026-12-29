@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PERM } from '@sigilo/core';
-import { sha } from '../src/util.ts';
+import { place, sha } from '../src/util.ts';
 import { befriend, BASE, Phone, serve, type Rig } from './kit.ts';
 
 let rig: Rig, fake: Server, calls: { url: string; body: string }[] = [], reply: (url: string, body: string) => [number, unknown] = () => [404, {}];
@@ -18,6 +18,12 @@ describe('accounts', () => {
   it('needs 14 years and a decent name, and comes back with the recovery code', async () => {
     const x = new Phone(rig.url, 'Kid'); expect((await x.api('POST', '/api/auth/guest', { name: 'Kid', birth: new Date().getFullYear() - 13 })).b).toEqual({ e: 'age' }); expect((await x.api('POST', '/api/auth/guest', { name: '<b>', birth: 1990 })).b).toEqual({ e: 'name' });
     const [a] = await people('Alma') as [Phone]; const r = await x.ok('POST', '/api/auth/recover', { code: a.code.toLowerCase().replaceAll('-', ' ') }); expect(r.me.id).toBe(a.id); expect((await x.api('POST', '/api/auth/recover', { code: 'AAAA-AAAA-AAAA-AAAA' })).s).toBe(404);
+  });
+  it('limits by address, and only believes the header of its own proxy', async () => {
+    const tries = async (url: string, n: number, head: (i: number) => Record<string, string>): Promise<number[]> => { const out: number[] = []; for (let i = 0; i < n; i++) out.push((await new Phone(url, 'x').api('POST', '/api/auth/recover', { code: 'AAAA-BBBB-CCCC-DDDD' }, head(i))).s); return out; };
+    const bare = await serve(); expect((await tries(bare.url, 10, (i) => ({ 'x-real-ip': `203.0.113.${i}`, 'fly-client-ip': `203.0.113.${i}`, 'x-forwarded-for': `203.0.113.${i}` }))).slice(-2)).toEqual([429, 429]); await bare.stop();
+    const behind = await serve({ ipHeader: 'x-real-ip' }); expect(await tries(behind.url, 10, (i) => ({ 'x-real-ip': `203.0.113.${i}` }))).not.toContain(429); expect((await tries(behind.url, 10, (i) => ({ 'x-real-ip': `2001:db8:1:2:${i}::9` }))).slice(-2)).toEqual([429, 429]); await behind.stop();
+    expect(['::ffff:10.0.0.7', '10.0.0.7', '2001:db8::1', '2001:0db8:0:0:5::1', '::1', 'x'].map(place)).toEqual(['10.0.0.7', '10.0.0.7', '2001:db8:0:0', '2001:db8:0:0', '0:0:0:0', 'x']);
   });
   it('signs in with Google through the browser, once per link, and only for the app that asked', async () => {
     const v = 'v'.repeat(43), start = async (q = ''): Promise<{ state: string; nonce: string }> => { const r = await fetch(`${rig.url}/api/auth/google?to=app&chal=${sha(v)}${q}`, { redirect: 'manual' }); expect(r.status).toBe(302); const u = new URL(r.headers.get('location')!); expect(u.searchParams.get('scope')).toBe('openid profile'); return { state: u.searchParams.get('state')!, nonce: u.searchParams.get('nonce')! }; };

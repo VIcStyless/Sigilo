@@ -4,10 +4,9 @@ import { LIMITS, type Lang } from '@sigilo/core';
 import { z } from 'zod';
 import type { Env } from './env.ts';
 import type { User, Users } from './users.ts';
-import { clip, Limiter, Oops, sha, token } from './util.ts';
+import { clip, Limiter, Oops, origin, sha, token } from './util.ts';
 
 export const bearer = (r: FastifyRequest): string => /^Bearer (\S+)$/.exec(r.headers.authorization ?? '')?.[1] ?? '';
-export const ipOf = (r: FastifyRequest): string => String(r.headers['fly-client-ip'] ?? r.ip);
 interface Trip { chal: string; to: 'app' | 'web'; link: string | null; ver: string; nonce: string; t: number }
 interface Pass { user: string; chal: string; fresh: boolean; t: number }
 const birthYear = z.number().int().min(1900).max(2100);
@@ -27,7 +26,7 @@ export class Auth {
     if (u.birth == null && !/^\/api\/(me|sync|auth)\b/.test(r.url)) throw new Oops(403, 'birth'); return u; }
 
   routes(app: FastifyInstance): void {
-    const ua = (r: FastifyRequest): string => clip(r.headers['user-agent'], 160);
+    const ipOf = origin(this.env.ipHeader), ua = (r: FastifyRequest): string => clip(r.headers['user-agent'], 160);
     app.post('/api/auth/guest', async (r) => {
       // A whole class behind one wifi must be able to sign up at once.
       this.lim.must(`guest:${ipOf(r)}`, 60, 1 / 20); const b = z.object({ name: z.string(), birth: birthYear, lang: z.enum(['es', 'en']).default('es') }).parse(r.body); if (!oldEnough(b.birth)) throw new Oops(403, 'age');

@@ -1,4 +1,4 @@
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL, type Presence, type ToClient, type ToServer } from '@sigilo/core';
 import type { Users } from './users.ts';
@@ -38,10 +38,10 @@ export class Hub {
   /** Friends learn when someone comes, goes or starts playing. */
   announce(uid: string): void { const u = this.users.find(uid); if (u && u.prefs.hidden !== true) this.many(this.users.friends(uid), { k: 'on', who: uid, s: this.presence(uid) }); }
 
-  attach(server: Server, h: Handlers): void {
+  attach(server: Server, from: (r: IncomingMessage) => string, h: Handlers): void {
     server.on('upgrade', (req, sock, head) => {
       if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') { sock.destroy(); return; }
-      const ip = String(req.headers['fly-client-ip'] ?? req.socket.remoteAddress ?? '');
+      const ip = from(req);
       if (!this.lim.take(`ip:${ip}`, 60, 1)) { sock.destroy(); return; }
       this.wss.handleUpgrade(req, sock, head, (ws) => this.greet(ws, ip, h));
     });

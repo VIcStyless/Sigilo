@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { MODES } from '@sigilo/core';
 import { ZodError } from 'zod';
 import { Ai } from './ai.ts';
-import { Auth, ipOf } from './auth.ts';
+import { Auth } from './auth.ts';
 import { Awake } from './awake.ts';
 import { Chats } from './chat.ts';
 import { Db } from './db.ts';
@@ -15,16 +15,16 @@ import { Media } from './media.ts';
 import { review, routes, type Ctx } from './meta.ts';
 import { Rooms } from './rooms.ts';
 import { Users } from './users.ts';
-import { clip, Oops, token } from './util.ts';
+import { clip, Oops, origin, token } from './util.ts';
 
 export interface App extends Ctx { web: FastifyInstance; awake: Awake; stop(): Promise<void>; daily(): Promise<void> }
 const DAY = 86_400_000;
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' ws: wss: https: blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } = {}): Promise<App> {
-  const web = Fastify({ logger: o.quiet ? false : { level: 'warn' }, trustProxy: true, bodyLimit: 512 * 1024, forceCloseConnections: true });
+  const web = Fastify({ logger: o.quiet ? false : { level: 'warn' }, bodyLimit: 512 * 1024, forceCloseConnections: true });
   const db = new Db(o.memory ? null : env.data); let key = db.kv('secret'); if (!key) { key = token(); db.put('secret', key); }
-  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data, env.mediaMax), ai = new Ai(env, db), auth = new Auth(env, users);
+  const users = new Users(db), hub = new Hub(users), rooms = new Rooms(db, users, hub, key), chats = new Chats(db, users, hub), media = new Media(db, env.data, env.mediaMax), ai = new Ai(env, db), auth = new Auth(env, users), ipOf = origin(env.ipHeader);
   const ctx: Ctx = { env, db, users, hub, rooms, chats, media, ai, auth };
 
   web.addHook('onRequest', async (r, res) => {
@@ -57,7 +57,7 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
     });
   }
 
-  hub.attach(web.server, {
+  hub.attach(web.server, ipOf, {
     open(c) { const r = rooms.room(c.user); c.send({ k: 'hi', me: c.user, now: Date.now(), match: r?.m.s.code ?? null, v: 1 }); if (r) rooms.enter(c, r); },
     close(c) { const r = c.room && rooms.byId.get(c.room); if (r && ![...rooms.inside(r)].some((q) => q.user === c.user)) { r.cams.delete(c.user); r.m.connection(c.user, false, Date.now()); rooms.soon(r); } },
     binary(c, b) { if (b[0] === 1) rooms.frame(c.user, b.subarray(1)); },

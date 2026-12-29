@@ -125,6 +125,7 @@ También hay un `fly.toml` para [Fly.io](https://fly.io). La app busca el servid
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Opcionales. Entrar con Google. La dirección de retorno es `PUBLIC_URL/api/auth/google/callback` |
 | `MEDIA_MAX_MB` | Espacio para fotos y grabaciones. Al llenarse se van las más antiguas |
 | `ANDROID_CERTS` | Huella del certificado con el que firmas tu versión de Android |
+| `IP_HEADER` | Si hay un proxy delante, cabecera donde escribe la dirección de quien llama (`x-real-ip`, `x-forwarded-for`…). En Fly.io se pone sola |
 
 Para administrar: `node server.js grant admin "Nombre#ABCD"` y reiniciar.
 
