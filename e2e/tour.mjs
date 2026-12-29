@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { browser, call, guest, phone } from './lib.mjs';
 const [, , out, list, w = 390, h = 844] = process.argv, want = list.split(','), theme = process.env.THEME ?? 'night', lang = process.env.LANG_APP ?? 'es'; mkdirSync(out, { recursive: true });
-const b = await browser(), a = want[0] === 'welcome' ? null : await guest('Prueba Uno', lang), p = await phone(b, { tok: a?.tok, w, h, lang, prefs: { theme } });
+const b = await browser(), a = want[0] === 'welcome' ? null : await guest('Prueba Uno', lang), p = await phone(b, { tok: a?.tok, w, h, lang, scale: Number(process.env.SCALE ?? 1), prefs: { theme } });
 const snap = async (n) => { await p.screenshot({ path: `${out}/${n}.png` }); console.log('shot', n); };
 for (const s of want) {
   try {

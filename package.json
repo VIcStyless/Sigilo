@@ -12,7 +12,7 @@
     "dev": "pnpm --parallel --filter @sigilo/server --filter @sigilo/mobile dev",
     "build": "pnpm --filter @sigilo/mobile build && pnpm --filter @sigilo/server build",
     "test": "pnpm -r --workspace-concurrency=2 test",
-    "typecheck": "pnpm -r --workspace-concurrency=2 typecheck",
+    "typecheck": "pnpm -r --workspace-concurrency=2 typecheck && tsc -p e2e",
     "check": "pnpm typecheck && pnpm test"
   },
   "devDependencies": {

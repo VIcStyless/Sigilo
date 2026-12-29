@@ -1,12 +1,13 @@
 import { Broadcast, ChatCircleDots, MapTrifold, TShirt, UserCircle, UsersThree, type Icon } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { MODES } from '@sigilo/core';
+import { getApp, later } from './lib/app.ts';
 import { onAskGps } from './lib/gps.ts';
 import { getLang, L, X } from './lib/i18n.ts';
-import { hasTracker, onBack, Tracker } from './lib/native.ts';
+import { hasTracker, isNative, onBack, Tracker } from './lib/native.ts';
 import { getToken, send, SERVER } from './lib/net.ts';
 import { povUser } from './lib/pov.ts';
-import { back, dropToast, home, setView, useStore, type Screen, type Tab } from './lib/store.ts';
+import { back, dropToast, home, setView, toast, useStore, type Screen, type Tab } from './lib/store.ts';
 import { lookOf, mountStage, stage } from './map/host.ts';
 import { ask, Asker, Btn, Busy, Face } from './ui/kit.tsx';
 import { Home } from './screens/Home.tsx';
@@ -65,7 +66,8 @@ export function App(): ReactNode {
   useEffect(() => onAskGps(async () => (await ask({ title: L('Sigilo necesita tu ubicación', 'Sigilo needs your location'), text: L('Solo durante la partida, o cuando centras el mapa en ti. La ven quienes juegan contigo, según las reglas. En la pregunta del móvil, deja marcada «Precisa».', 'Only during a match, or when you centre the map on yourself. Those who play with you see it, as the rules say. When your phone asks, keep “Precise” selected.'), ok: L('Continuar', 'Continue'), no: L('Ahora no', 'Not now') })) != null), []);
   // With the app closed, the phone asks for unread messages now and then.
   useEffect(() => { if (hasTracker) void Tracker.inbox({ url: `${SERVER}/api/inbox`, tok: uid ? getToken() : '', lang: getLang() }).catch(() => {}); }, [uid]);
+  const news = useStore((s) => isNative && s.boot === 'in' && !s.view && later(s.conf.v, __VERSION__)); useEffect(() => { if (news) toast(L('Hay una versión nueva de Sigilo', 'There is a new version of Sigilo'), 'info', { x: L('Descargar', 'Download'), f: () => void getApp() }); }, [news]);
   const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), young = useStore((s) => !!s.me && s.me.birth == null);
   return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? (young ? <Birth /> : <Shell />) : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
 }
-const Old = (): ReactNode => <div className="dialog"><div><h2>{L('Hay una versión nueva', 'There is a new version')}</h2><p className="dim">{L('Esta ya no puede hablar con el servidor. Actualiza Sigilo para seguir jugando.', 'This one can no longer talk to the server. Update Sigilo to keep playing.')}</p><Btn kind="main" onClick={() => location.reload()}>{L('Actualizar', 'Update')}</Btn></div></div>;
+const Old = (): ReactNode => <div className="dialog"><div><h2>{L('Hay una versión nueva', 'There is a new version')}</h2><p className="dim">{L('Esta ya no puede hablar con el servidor. Actualiza Sigilo para seguir jugando.', 'This one can no longer talk to the server. Update Sigilo to keep playing.')}</p><Btn kind="main" onClick={() => (isNative ? getApp() : location.reload())}>{L('Actualizar', 'Update')}</Btn></div></div>;

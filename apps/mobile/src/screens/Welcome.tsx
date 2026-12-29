@@ -1,7 +1,8 @@
-import { ArrowLeft, Copy, GoogleLogo, Key, ShareNetwork } from '@phosphor-icons/react';
+import { ArrowLeft, Copy, DownloadSimple, GoogleLogo, Key, ShareNetwork } from '@phosphor-icons/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LIMITS, NAME_RE, type Me } from '@sigilo/core';
 import { demoWorld } from '../game/demo.ts';
+import { canOpenApp, getApp, openInApp, webOn } from '../lib/app.ts';
 import { errText, getLang, L } from '../lib/i18n.ts';
 import { google } from '../lib/links.ts';
 import { copy, load, openPage, save, share } from '../lib/native.ts';
@@ -17,7 +18,7 @@ function useDemo(): void { useEffect(() => { const t0 = performance.now() - 60_0
 export function Welcome(): ReactNode {
   const conf = useStore((s) => s.conf), [step, setStep] = useState<'hi' | 'new' | 'code' | 'keep'>('hi'), [got, setGot] = useState<{ tok: string; me: Me; code: string } | null>(null); useStore((s) => s.prefs); useDemo();
   return <section className="welcome"><div className="w-top"><button type="button" className="chip" onClick={() => changeLang(getLang() === 'es' ? 'en' : 'es')} lang={getLang() === 'es' ? 'en' : 'es'}>{getLang() === 'es' ? 'English' : 'Español'}</button></div><div className="w-panel">
-    {step === 'hi' ? <><div className="row lime" style={{ gap: 12 }}><Logo size={44} /><h1 style={{ color: 'var(--text)' }}>Sigilo</h1></div><p className="w-line">{L('El escondite de siempre, con tu barrio entero de tablero.', 'Hide and seek, with your whole neighbourhood as the board.')}</p><div className="col"><Btn kind="main" size="lg" full onClick={() => setStep('new')}>{L('Jugar', 'Play')}</Btn>{conf.google && <Btn full icon={GoogleLogo} onClick={() => google()}>{L('Continuar con Google', 'Continue with Google')}</Btn>}<Btn kind="text" onClick={() => setStep('code')}>{L('Ya tengo cuenta', 'I already have an account')}</Btn></div><p className="tiny mute">{L('Gratis, sin anuncios y de código abierto.', 'Free, no ads and open source.')}</p></>
+    {step === 'hi' ? <><div className="row lime" style={{ gap: 12 }}><Logo size={44} /><h1 style={{ color: 'var(--text)' }}>Sigilo</h1></div><p className="w-line">{L('El escondite de siempre, con tu barrio entero de tablero.', 'Hide and seek, with your whole neighbourhood as the board.')}</p><div className="col"><Btn kind="main" size="lg" full onClick={() => setStep('new')}>{L('Jugar', 'Play')}</Btn>{conf.google && <Btn full icon={GoogleLogo} onClick={() => google()}>{L('Continuar con Google', 'Continue with Google')}</Btn>}<Btn kind="text" onClick={() => setStep('code')}>{L('Ya tengo cuenta', 'I already have an account')}</Btn>{canOpenApp() ? <Btn kind="text" onClick={openInApp}>{L('Abrir en la app', 'Open in the app')}</Btn> : webOn === 'android' && <Btn kind="text" icon={DownloadSimple} onClick={getApp}>{L('Descargar la app', 'Download the app')}</Btn>}</div><p className="tiny mute">{L('Gratis, sin anuncios y de código abierto.', 'Free, no ads and open source.')}</p></>
       : step === 'new' ? <NewPlayer back={() => setStep('hi')} done={(r) => { setGot(r); setStep('keep'); }} /> : step === 'code' ? <WithCode back={() => setStep('hi')} /> : got && <Keep code={got.code} go={() => enter(got.tok, got.me)} />}
   </div></section>;
 }

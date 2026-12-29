@@ -19,14 +19,14 @@ export interface Prefs { theme: 'night' | 'sun'; volume: number; feel: boolean; 
 export const PREFS: Prefs = { theme: 'night', volume: 0.8, feel: true, voice: false, map3d: true, follow: false, saver: false, relief: false, photo: false, weather: true, big: false, calm: false, povSound: false, povLater: false, hiddenTips: [] };
 interface Sync { me: Me; friends: FriendRow[]; chats: ChatInfo[]; comms: Community[]; challenges: Challenges; room: string | null }
 export interface State {
-  boot: 'load' | 'out' | 'in' | 'old'; conf: { ai: boolean; google: boolean; notice: string | null }; live: boolean;
+  boot: 'load' | 'out' | 'in' | 'old'; conf: { v: string; ai: boolean; google: boolean; notice: string | null }; live: boolean;
   me: Me | null; friends: FriendRow[]; chats: ChatInfo[]; comms: Community[]; ch: Challenges | null; prefs: Prefs;
   tab: Tab; stack: Screen[]; toasts: Toast[]; banner: { id: number; x: string; tone: Tone } | null; invite: { by: Person; code: string; mode: ModeId } | null; pending: { join?: string; comm?: string; who?: string };
   view: View | null; clock: { mt: number; rt: number; run: boolean }; track: string | null; feed: Line[]; said: Said[]; heard: number; reward: Reward | null; cams: Record<string, boolean>; emotes: Record<string, { x: string; t: number }>; pocket: boolean; coins: { id: number; n: number }[]; shots: (ShotIn & { at: number })[];
   msgs: Record<string, Msg[]>; more: Record<string, boolean>; typing: Record<string, Record<string, number>>;
 }
 export const useStore = create<State>()(() => ({
-  boot: 'load', conf: { ai: false, google: false, notice: null }, live: false, me: null, friends: [], chats: [], comms: [], ch: null, prefs: PREFS, tab: 'play', stack: [], toasts: [], banner: null, invite: null, pending: {},
+  boot: 'load', conf: { v: '', ai: false, google: false, notice: null }, live: false, me: null, friends: [], chats: [], comms: [], ch: null, prefs: PREFS, tab: 'play', stack: [], toasts: [], banner: null, invite: null, pending: {},
   view: null, clock: { mt: 0, rt: 0, run: false }, track: null, feed: [], said: [], heard: 0, reward: null, cams: {}, emotes: {}, pocket: false, coins: [], shots: [], msgs: {}, more: {}, typing: {},
 }));
 const set = useStore.setState, S = useStore.getState;

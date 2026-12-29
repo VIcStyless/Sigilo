@@ -1,0 +1,103 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+
+jobs:
+  check:
+    name: Types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  web:
+    name: A match in the browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - run: cd apps/mobile && npm run models
+      - run: sh e2e/web.sh shots
+        env: { CPU: 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: web, path: shots, if-no-files-found: ignore }
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: pnpm install --frozen-lockfile
+      - run: sh scripts/droid.sh
+        env: { WORKERS: 4 }
+      - uses: actions/upload-artifact@v7
+        with: { name: android-test-build, path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: A match in the emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: sh e2e/android/run.sh shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: android, path: shots, if-no-files-found: ignore }
+
+  iphone:
+    name: iPhone
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: sh scripts/apple.sh
+      - name: Tracker tests
+        run: |
+          ID=$(xcrun simctl list devices available -j | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices; console.log(Object.keys(d).filter((k) => /iOS/.test(k)).flatMap((k) => d[k]).filter((x) => /^iPhone/.test(x.name)).at(-1).udid)')
+          cd packages/tracker && xcodebuild -list && xcodebuild test -quiet -scheme SigiloTracker -destination "id=$ID" -derivedDataPath .build/xcode
+      - run: brew install --quiet xcodegen
+      - name: A match in the simulator
+        run: sh e2e/ios/run.sh shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: iphone, path: shots, if-no-files-found: ignore }

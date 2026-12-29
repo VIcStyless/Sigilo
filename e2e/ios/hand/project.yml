@@ -1,0 +1,13 @@
+# The hand that taps the simulator's screen for e2e/ios/match.ts. `xcodegen` turns this into a project.
+name: Hand
+options: { bundleIdPrefix: io.github.vicstyless.sigilo, deploymentTarget: { iOS: '17.0' } }
+targets:
+  Hand:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [HandTests.swift]
+    settings: { GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: '5.0', CODE_SIGN_IDENTITY: '-' }
+schemes:
+  Hand:
+    build: { targets: { Hand: [test] } }
+    test: { targets: [Hand] }

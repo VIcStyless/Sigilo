@@ -1,4 +1,5 @@
 import type { Me } from '@sigilo/core';
+import { cameBy } from './app.ts';
 import { errText, L } from './i18n.ts';
 import { closePage, isNative, load, onLink, openPage, save } from './native.ts';
 import { getToken, post, send, SERVER } from './net.ts';
@@ -23,7 +24,7 @@ export function settle(): void {
 }
 export async function joinComm(code: string): Promise<boolean> { const c = await tryIt(() => post<{ id: string; name: string }>('/api/comms/join', { code })); if (!c) return false; const { refresh } = await import('./store.ts'); await refresh('comms'); go({ k: 'comm', id: c.id }); toast(L(`Ya estás en ${c.name}`, `You joined ${c.name}`), 'good'); return true; }
 export function watchLinks(): void {
-  onLink(openLink); if (!isNative) { const has = /^\/(j|c|u)\//.test(location.pathname) || /[?&](h|err)=/.test(location.search); if (has) { openLink(location.href); const keep = new URLSearchParams(location.search); keep.delete('h'); keep.delete('err'); history.replaceState(null, '', `/${keep.size ? `?${keep}` : ''}`); } }
+  onLink(openLink); if (!isNative) { const has = /^\/(j|c|u)\//.test(location.pathname) || /[?&](h|err)=/.test(location.search); if (has) { if (/^\/(j|c|u)\//.test(location.pathname)) cameBy(location.pathname); openLink(location.href); const keep = new URLSearchParams(location.search); keep.delete('h'); keep.delete('err'); history.replaceState(null, '', `/${keep.size ? `?${keep}` : ''}`); } }
   useStore.subscribe((s, p) => { if ((s.live !== p.live || s.boot !== p.boot) && s.live) settle(); });
   // The browser's back button behaves like the one on the phone.
   if (!isNative) { let depth = 0; useStore.subscribe((s, p) => { if (s.stack.length > p.stack.length) { depth++; history.pushState(depth, ''); } }); addEventListener('popstate', () => { if (depth > 0) { depth--; back(); } }); }

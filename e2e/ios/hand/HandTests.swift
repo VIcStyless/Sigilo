@@ -1,0 +1,47 @@
+import XCTest
+
+/// Does on the phone what e2e/ios/match.ts asks for. They talk through a folder: `3.json` says what to do and
+/// `3.out` how it went. The simulator shares the Mac's disk, so nothing has to go through the network.
+final class HandTests: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "io.github.vicstyless.sigilo")
+    private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    func testHand() throws {
+        continueAfterFailure = true
+        let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HAND"] ?? "/tmp/sigilo-hand")
+        try Data("{}".utf8).write(to: dir.appendingPathComponent("ready"))
+        var n = 0
+        while true {
+            guard let d = try? Data(contentsOf: dir.appendingPathComponent("\(n).json")), let c = try? JSONSerialization.jsonObject(with: d) as? [String: String] else { Thread.sleep(forTimeInterval: 0.15); continue }
+            let x = c["do"] == "end" ? "end" : run(c)
+            try JSONSerialization.data(withJSONObject: ["ok": x != nil, "x": x ?? ""] as [String: Any]).write(to: dir.appendingPathComponent("\(n).out"), options: .atomic)
+            if c["do"] == "end" { return }
+            n += 1
+        }
+    }
+
+    /// `x` may hold several possible names separated by bars: the first one on screen is used.
+    private func find(_ a: XCUIApplication, _ x: String, _ wait: Double, _ kind: XCUIElement.ElementType = .any) -> XCUIElement? {
+        let q = a.descendants(matching: kind).matching(NSPredicate(format: "label IN %@", x.components(separatedBy: "|"))).firstMatch
+        return q.waitForExistence(timeout: wait) ? q : nil
+    }
+
+    private func run(_ c: [String: String]) -> String? {
+        let x = c["x"] ?? "", wait = Double(c["wait"] ?? "") ?? 10
+        switch c["do"] {
+        case "open": app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]; app.launch(); return "open"
+        case "front": app.activate(); return "front"
+        case "tap": guard let e = find(app, x, wait) else { return nil }; e.tap(); return e.label
+        case "see": return find(app, x, wait)?.label
+        case "type":
+            guard let e = find(app, x, wait, .textField) ?? find(app, x, 1, .textView) else { return nil }
+            e.tap(); Thread.sleep(forTimeInterval: 0.6); e.typeText(c["v"] ?? ""); return e.value as? String ?? ""
+        case "alert": guard let b = find(phone, x, wait, .button) else { return nil }; b.tap(); return x
+        case "home": XCUIDevice.shared.press(.home); return "home"
+        // There is no public way to press the side button in a test.
+        case "side": let s = NSSelectorFromString("pressLockButton"); guard XCUIDevice.shared.responds(to: s) else { return nil }; _ = XCUIDevice.shared.perform(s); return "side"
+        case "all": return app.debugDescription
+        default: return nil
+        }
+    }
+}
