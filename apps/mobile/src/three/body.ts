@@ -67,8 +67,11 @@ export function addBody(m: Model, l: Look): void {
     default: foot(shoe); sole(l.shoeC === 4 ? col('#d8d5c8') : WHITE); m.pair(() => blob(0.045, 0.03, 0.035, 2.6, 10, 6), light(shoe, 0.4), shin, { p: [fx, 0.062, 0.155] }); for (const z of [0.075, 0.105]) m.pair(() => box(0.07, 0.01, 0.014, 0.004), l.shoeC === 4 ? acc : WHITE, shin, { p: [fx, 0.122 - (z - 0.075) * 0.55, z], r: [0.45, 0, 0] }); if (!long) m.pair(() => cyl(0.066 * r, 0.07 * r, 0.05, 12), WHITE, shin, { p: [legX, 0.13, 0] });
   }
 
-  /* ---------- back ---------- */
-  const Z = -0.16 * Math.sqrt(w);
+  addBack(m, l);
+}
+/** Backpacks, capes and wings. `at` is where the back of a scanned body is. */
+export function addBack(m: Model, l: Look, at?: number): void {
+  const w = at == null ? (SHAPES[l.body] ?? SHAPES.mid!).w : 0.84, Z = at ?? -0.16 * Math.sqrt(w), { skin, top, acc } = tones(l);
   switch (l.back) {
     case 'pack': m.add(blob(0.155, 0.2, 0.095, 3, 18, 12), acc, B.back, { p: [0, 0.86, Z - 0.08] }); m.add(blob(0.11, 0.085, 0.05, 3, 14, 8), light(acc, 0.12), B.back, { p: [0, 0.79, Z - 0.165] }); m.pair(() => ring(0.1, 0.018, Math.PI, 12), dark(acc, 0.2), [B.chest, B.chest], { p: [0.105 * w, 0.95, 0.03], r: [0, -Math.PI / 2, -Math.PI / 2], s: [1.4, 1.75, 1.2] }); m.add(ring(0.035, 0.009, Math.PI, 10), dark(acc, 0.3), B.back, { p: [0, 1.05, Z - 0.07] }); break;
     case 'balloon': m.add(cyl(0.004, 0.004, 0.95, 5), col('#d6d6cc'), (v) => [B.back, B.prop, step(0.95, 1.6, v.y)], { p: [0.12, 1.42, Z - 0.05] }); m.add(blob(0.17, 0.205, 0.17, 2, 20, 16, (d) => 1 - 0.1 * step(-0.2, -1, d.y)), (v) => mixc(top, WHITE, step(2.02, 2.2, v.y) * (v.x > 0.14 ? 0.5 : 0.1)), B.prop, { p: [0.12, 2.06, Z - 0.05] }); m.add(cone(0.028, 0.045, 8), top, B.prop, { p: [0.12, 1.85, Z - 0.05] }); break;
@@ -86,7 +89,7 @@ function joined(a: T.BufferGeometry, b: T.BufferGeometry): T.BufferGeometry {
   g.setIndex([...a.index!.array, ...[...b.index!.array].map((i) => i + n)]); return g;
 }
 
-/** Everything above the neck. Over a scanned head only the headwear is added. */
+/** Everything above the neck. Over a scanned head only hats, glasses and masks are added. */
 export function addHead(m: Model, l: Look, hatOnly = false): void {
   const k = (SHAPES[l.body] ?? SHAPES.mid!).hd, { a, b, c: d, n } = HEAD, cy = NECK + b * k * 0.93, H = B.head, { skin, hair, top, acc } = tones(l), P = (x: number, y: number, z: number): [number, number, number] => [x * k, cy + y * k, z * k];
   /** Front surface of the head at (x, y), so features sit on it. */
@@ -139,9 +142,11 @@ export function addHead(m: Model, l: Look, hatOnly = false): void {
   }
 
   /* ---------- headwear ---------- */
+  // Hidden part of a hat: a scanned head is thinner at the nape than the cartoon one.
+  const tuck = hatOnly ? 0.42 : 0.8;
   switch (l.head) {
-    case 'cap': put(blob(a * 1.09, b * 0.98, d * 1.1, 2.4, 30, 20, (v) => (v.y > 0.05 ? 1 : 0.8)), (v) => (Math.abs(v.x) < 0.09 && v.z > 0 ? light(acc, 0.12) : acc), 0, 0.06, -0.004); put(blob(0.2, 0.017, 0.155, 2.6, 20, 6), dark(acc, 0.18), 0, 0.098, 0.285, [0.16, 0, 0]); put(ball(0.022, 8), dark(acc, 0.2), 0, 0.315, 0); break;
-    case 'beanie': put(blob(a * 1.1, b * 1.06, d * 1.12, 2.3, 30, 20, (v) => (v.y > 0.02 ? 1 : 0.8)), (v) => (Math.floor(Math.atan2(v.z, v.x) * 9) % 2 ? acc : dark(acc, 0.1)), 0, 0.065, 0); put(blob(a * 1.13, 0.048, d * 1.15, 2.5, 30, 8), light(acc, 0.16), 0, 0.1, 0); put(ball(0.062, 10), light(acc, 0.3), 0, 0.36, 0); break;
+    case 'cap': put(blob(a * 1.09, b * 0.98, d * 1.1, 2.4, 30, 20, (v) => (v.y > 0.05 ? 1 : tuck)), (v) => (Math.abs(v.x) < 0.09 && v.z > 0 ? light(acc, 0.12) : acc), 0, 0.06, -0.004); put(blob(0.2, 0.017, 0.155, 2.6, 20, 6), dark(acc, 0.18), 0, 0.098, 0.285, [0.16, 0, 0]); put(ball(0.022, 8), dark(acc, 0.2), 0, 0.315, 0); break;
+    case 'beanie': put(blob(a * 1.1, b * 1.06, d * 1.12, 2.3, 30, 20, (v) => (v.y > 0.02 ? 1 : tuck)), (v) => (Math.floor(Math.atan2(v.z, v.x) * 9) % 2 ? acc : dark(acc, 0.1)), 0, 0.065, 0); put(blob(a * 1.13, 0.048, d * 1.15, 2.5, 30, 8), light(acc, 0.16), 0, 0.1, 0); put(ball(0.062, 10), light(acc, 0.3), 0, 0.36, 0); break;
     case 'bucket': put(lathe([[0, 0.17], [0.17, 0.165], [0.205, 0.14], [0.262, 0], [0.375, -0.075], [0.37, -0.088], [0.25, -0.02]], 28), (v) => (v.y - cy < 0.15 * k && v.y - cy > 0.115 * k ? light(top, 0.1) : acc), 0, 0.135, 0, [0, 0, 0], false, [1.05, 1.05, 1]); break;
     case 'phones': put(ring(0.285, 0.022, Math.PI, 24), dark(acc, 0.1), 0, 0.005, -0.01, [0, 0, 0], false, [1.03, 1.12, 1.4]); for (const s of [1, -1]) { put(cyl(0.078, 0.078, 0.055, 18), acc, s * 0.285, -0.015, -0.005, [0, 0, Math.PI / 2]); put(ring(0.052, 0.009, Math.PI * 2, 18), light(top, 0.15), s * 0.315, -0.015, -0.005, [0, Math.PI / 2, 0], true); } break;
     case 'antenna': put(ring(0.27, 0.014, Math.PI, 20), dark(acc, 0.1), 0, 0.02, 0, [0, 0, 0], false, [1, 1.05, 1]); for (const s of [1, -1]) { put(cyl(0.007, 0.009, 0.2, 6), STEEL, s * 0.13, 0.36, 0, [0, 0, -s * 0.3]); put(ball(0.036, 10), light(top, 0.15), s * 0.16, 0.465, 0, [0, 0, 0], true); } break;
@@ -157,9 +162,8 @@ export function addHead(m: Model, l: Look, hatOnly = false): void {
     case 'ufo': put(blob(0.3, 0.05, 0.3, 2.1, 30, 10), STEEL, 0, 0.42, 0, [0.08, 0, 0.1]); put(blob(0.13, 0.11, 0.13, 2, 20, 12), light(top, 0.35), 0, 0.455, 0, [0.08, 0, 0.1]); for (let i = 0; i < 8; i++) { const t = (i / 8) * 6.28; put(ball(0.019, 7), i % 2 ? col('#ffd23f') : light(top, 0.2), Math.cos(t) * 0.255, 0.4 + Math.cos(t) * 0.025, Math.sin(t) * 0.255, [0, 0, 0], true); } break;
     case 'crown': put(cyl(0.2, 0.185, 0.075, 24, true), GOLD, 0, 0.275, 0, [-0.05, 0, 0]); put(cyl(0.17, 0.172, 0.02, 20), col('#8f1f3f'), 0, 0.262, 0, [-0.05, 0, 0]); for (let i = 0; i < 7; i++) { const t = (i / 7) * 6.28 + Math.PI / 2; put(cone(0.044, 0.11, 6), GOLD, Math.cos(t) * 0.192, 0.355, Math.sin(t) * 0.192 - 0.004); put(ball(0.018, 7), i % 2 ? col('#ff3d6e') : col('#7fe7ff'), Math.cos(t) * 0.194, 0.42, Math.sin(t) * 0.194, [0, 0, 0], true); } break;
   }
-  if (hatOnly) return;
-
   /* ---------- face ---------- */
+  if (masked && m.mask) m.fit = m.mask;
   switch (l.face) {
     case 'glasses': for (const s of [1, -1]) on(ring(0.06, 0.0085, Math.PI * 2, 20), INK, s * ex, ey, 0.022); on(box(0.05, 0.01, 0.01, 0.004), INK, 0, ey + 0.012, 0.03); for (const s of [1, -1]) put(box(0.01, 0.01, 0.19, 0.004), INK, s * 0.247, ey + 0.012, 0.09); break;
     case 'shades': for (const s of [1, -1]) on(blob(0.072, 0.047, 0.016, 3, 16, 10), (v) => mixc(col('#0c1110'), light(top, 0.1), step(cy - 0.03 * k, cy + 0.06 * k, v.y) * 0.45), s * ex, ey + 0.002, 0.02); on(box(0.06, 0.014, 0.012, 0.005), INK, 0, ey + 0.022, 0.028); for (const s of [1, -1]) put(box(0.01, 0.014, 0.19, 0.004), INK, s * 0.25, ey + 0.018, 0.09); break;

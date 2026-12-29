@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { View } from '@sigilo/core';
+import { frame, hold } from '../lib/camera.ts';
 import { compass, gpsInfo, onGps, startGps, stopGps } from '../lib/gps.ts';
 import { awake, beatTap, onVisible } from '../lib/native.ts';
-import { act, onBinary, send } from '../lib/net.ts';
+import { act, onBinary, send, sendBin } from '../lib/net.ts';
 import { geiger, heart } from '../lib/sound.ts';
 import { matchNow, useStore } from '../lib/store.ts';
 import { withStage } from '../map/host.ts';
@@ -55,14 +56,16 @@ export function useMic(v: View): { lvl: number; err: boolean } {
 
 /* ---------- live cameras ---------- */
 let mine: { stop: () => void } | null = null;
-export async function startCam(face: boolean): Promise<boolean> {
-  stopCam(); let st: MediaStream; try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face ? 'user' : 'environment' }, width: { ideal: 480 }, height: { ideal: 640 } } }); } catch { return false; }
-  const { sendBin } = await import('../lib/net.ts'), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = st; await v.play(); const c = document.createElement('canvas'), x = c.getContext('2d')!; let q = 0.55, busy = false;
-  // Small pictures and a quality that adapts: about 200 kbit/s, enough to recognise a place.
-  const i = window.setInterval(() => { if (busy || !v.videoWidth || document.visibilityState !== 'visible') return; const k = 300 / Math.max(v.videoWidth, v.videoHeight); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); x.drawImage(v, 0, 0, c.width, c.height); busy = true; c.toBlob((b) => { busy = false; if (!b) return; if (b.size > 24_000) q = Math.max(0.25, q - 0.06); else if (b.size < 12_000) q = Math.min(0.7, q + 0.03); void b.arrayBuffer().then((a) => { const o = new Uint8Array(a.byteLength + 1); o[0] = 1; o.set(new Uint8Array(a), 1); sendBin(o); }); }, 'image/jpeg', q); }, 150);
-  send({ k: 'cam', on: true, face }); mine = { stop: () => { clearInterval(i); st.getTracks().forEach((t) => t.stop()); send({ k: 'cam', on: false }); } }; return true;
+export function startCam(face: boolean): Promise<boolean> {
+  stopCam(); const v = document.createElement('video'), c = document.createElement('canvas'); v.muted = true; v.playsInline = true; let q = 0.55, busy = false, live = false, told = false;
+  return new Promise((ok) => {
+    const off = hold(face ? 'user' : 'environment', (st) => { live = !!st; if (!st) return; v.srcObject = st; void v.play().catch(() => {}); if (!told) { told = true; send({ k: 'cam', on: true, face }); ok(true); } }, () => me.stop(), 640, 480);
+    // Small pictures and a quality that adapts: about 200 kbit/s, enough to recognise a place.
+    const i = window.setInterval(() => { if (busy || !live || !v.videoWidth || document.visibilityState !== 'visible') return; frame(v, 300, c); busy = true; c.toBlob((b) => { busy = false; if (!b) return; if (b.size > 24_000) q = Math.max(0.25, q - 0.06); else if (b.size < 12_000) q = Math.min(0.7, q + 0.03); void b.arrayBuffer().then((a) => { const o = new Uint8Array(a.byteLength + 1); o[0] = 1; o.set(new Uint8Array(a), 1); sendBin(o); }); }, 'image/jpeg', q); }, 150);
+    const me = { stop: (): void => { clearInterval(i); off(); v.srcObject = null; if (told) send({ k: 'cam', on: false }); told = false; if (mine === me) mine = null; ok(false); } }; mine = me;
+  });
 }
-export function stopCam(): void { mine?.stop(); mine = null; }
+export function stopCam(): void { mine?.stop(); }
 export const camOn = (): boolean => !!mine;
 const dec = new TextDecoder(), views = new Map<string, Set<HTMLCanvasElement>>();
 /** Shows somebody's camera on a canvas, besides the screen that floats over them on the map. */

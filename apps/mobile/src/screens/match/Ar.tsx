@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as T from 'three';
 import { clamp, toXY, type View } from '@sigilo/core';
 import { matchWorld, myAt } from '../../game/world.ts';
+import { useCamera } from '../../lib/camera.ts';
 import { askMotion } from '../../lib/gps.ts';
 import { L, metres } from '../../lib/i18n.ts';
 import { onBack } from '../../lib/native.ts';
@@ -13,13 +14,13 @@ import { Avatar, lights } from '../../three/avatar.ts';
 import { Particles } from '../../three/fx.ts';
 import { beam, Disc, SHOW, thing, Wall } from '../../three/things.ts';
 import { IB } from '../../ui/kit.tsx';
-import { NoCam, openCamera, type CamErr } from '../../ui/Qr.tsx';
+import { NoCam } from '../../ui/Qr.tsx';
 
 /** What matters on the map, standing on the real street. Far things come closer so they can be seen. */
 interface Item { g: T.Group; av: Avatar | null; disc: Disc | null; ray: T.Mesh | null; tag: HTMLDivElement; far: number; seen: number; mood?: string }
 export function Ar({ v, onClose }: { v: View; onClose: () => void }): ReactNode {
-  const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), [err, setErr] = useState<CamErr | null>(null), [lost, setLost] = useState(true), ref = useRef(v); ref.current = v; useEffect(() => onBack(() => { onClose(); return true; }), []);
-  useEffect(() => { let on = true, st: MediaStream | null = null; void askMotion(); openCamera('environment', 1280, 720).then((s) => { if (!on) { s.getTracks().forEach((t) => t.stop()); return; } st = s; vid.current!.srcObject = s; void vid.current!.play(); }, (e: Error) => setErr(e.name === 'NotAllowedError' ? 'denied' : 'none')); return () => { on = false; st?.getTracks().forEach((t) => t.stop()); }; }, []);
+  const { ref: vid, err } = useCamera('environment'), box = useRef<HTMLDivElement>(null), [lost, setLost] = useState(true), ref = useRef(v); ref.current = v; useEffect(() => onBack(() => { onClose(); return true; }), []);
+  useEffect(() => { void askMotion(); }, []);
   useEffect(() => {
     const host = box.current!, gl = new T.WebGLRenderer({ antialias: true, alpha: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, 0.1, 400), items = new Map<string, Item>(), ps = new Particles(400), wall = new Wall(); lights(scene); scene.add(ps.mesh, wall.mesh); gl.setPixelRatio(Math.min(devicePixelRatio, 2)); host.prepend(gl.domElement);
     // A phone's main camera sees about 69 degrees along its long side; cropping to the screen reduces it.

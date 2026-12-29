@@ -28,3 +28,15 @@ export async function decodeScan(b: ArrayBuffer): Promise<Scan> {
   const idx = new Uint32Array(m); for (let i = 0; i < m; i++) { const v = d.getUint32(o + i * 4, true); if (v >= n) throw new Error('bad scan index'); idx[i] = v; }
   return { kind, pos, col, idx, ...(si && { si }), ...(sw && { sw }) };
 }
+
+/** A lighter copy, for characters that are small on screen: points closer than `cell` become one. */
+export function lighter(s: Scan, cell: number): Scan {
+  const n = s.pos.length / 3, id = new Map<number, number>(), to = new Uint32Array(n), acc: number[] = [], col: number[] = [], cnt: number[] = [], first: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = Math.floor(s.pos[i * 3]! / cell) + 2048, y = Math.floor(s.pos[i * 3 + 1]! / cell) + 2048, z = Math.floor(s.pos[i * 3 + 2]! / cell) + 2048, k = (x * 4096 + y) * 4096 + z; let c = id.get(k); if (c == null) { c = cnt.length; id.set(k, c); cnt.push(0); acc.push(0, 0, 0); col.push(0, 0, 0); first.push(i); }
+    to[i] = c; cnt[c]!++; for (let a = 0; a < 3; a++) { acc[c * 3 + a]! += s.pos[i * 3 + a]!; col[c * 3 + a]! += s.col[i * 3 + a]!; }
+  }
+  const idx: number[] = [], had = new Set<number>(), m = cnt.length; for (let i = 0; i < s.idx.length; i += 3) { const a = to[s.idx[i]!]!, b = to[s.idx[i + 1]!]!, c = to[s.idx[i + 2]!]!; if (a === b || b === c || a === c) continue; const lo = Math.min(a, b, c), key = (lo === a ? [a, b, c] : lo === b ? [b, c, a] : [c, a, b]).reduce((h, v) => h * 60000 + v, 0); if (had.has(key)) continue; had.add(key); idx.push(a, b, c); }
+  const out: Scan = { kind: s.kind, pos: Float32Array.from(acc, (v, i) => v / cnt[Math.floor(i / 3)]!), col: Uint8Array.from(col, (v, i) => v / cnt[Math.floor(i / 3)]!), idx: Uint32Array.from(idx) };
+  if (s.si && s.sw) { out.si = new Uint8Array(m * 2); out.sw = new Uint8Array(m); first.forEach((f, i) => { out.si![i * 2] = s.si![f * 2]!; out.si![i * 2 + 1] = s.si![f * 2 + 1]!; out.sw![i] = s.sw![f]!; }); } return out;
+}

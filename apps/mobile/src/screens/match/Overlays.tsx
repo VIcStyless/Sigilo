@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bearing, center, dist, edge, type LngLat, type View } from '@sigilo/core';
 import { myAt } from '../../game/world.ts';
 import { useTick } from '../../game/hooks.ts';
+import { frame, jpeg, useCamera } from '../../lib/camera.ts';
 import { gpsInfo } from '../../lib/gps.ts';
 import { clock, getLang, L, metres } from '../../lib/i18n.ts';
 import { buzz, onBack, speak } from '../../lib/native.ts';
@@ -11,7 +12,7 @@ import { locate, play } from '../../lib/sound.ts';
 import { matchNow, setView, tryIt, useStore } from '../../lib/store.ts';
 import { stage } from '../../map/host.ts';
 import { Btn, Credits, Face, Range } from '../../ui/kit.tsx';
-import { NoCam, openCamera, type CamErr } from '../../ui/Qr.tsx';
+import { NoCam } from '../../ui/Qr.tsx';
 import { doAct } from './act.ts';
 import { rooms, Talk } from './RoomChat.tsx';
 
@@ -33,8 +34,8 @@ export function Claims({ v }: { v: View }): ReactNode {
 }
 /** Live viewfinder with one button. Resolves with the picture already uploaded. */
 export function Shutter({ onDone, label }: { onDone: (media: string) => Promise<unknown>; label: string }): ReactNode {
-  const ref = useRef<HTMLVideoElement>(null), [err, setErr] = useState<CamErr | null>(null); useEffect(() => { let on = true, st: MediaStream | null = null; openCamera('environment').then((s) => { if (!on) { s.getTracks().forEach((t) => t.stop()); return; } st = s; ref.current!.srcObject = s; void ref.current!.play(); }, (e: Error) => setErr(e.name === 'NotAllowedError' ? 'denied' : 'none')); return () => { on = false; st?.getTracks().forEach((t) => t.stop()); }; }, []);
-  const shoot = async (): Promise<void> => { const e = ref.current; if (!e?.videoWidth) return; const k = Math.min(1, 1280 / Math.max(e.videoWidth, e.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(e.videoWidth * k); c.height = Math.round(e.videoHeight * k); c.getContext('2d')!.drawImage(e, 0, 0, c.width, c.height); e.pause(); play('tick'); const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.8)), m = b && (await tryIt(() => upload('snap', b))); if (m) await onDone(m.id); void e.play(); };
+  const { ref, err } = useCamera('environment');
+  const shoot = async (): Promise<void> => { const e = ref.current; if (!e?.videoWidth) return; const c = frame(e, 1280); e.pause(); play('tick'); const b = await jpeg(c), m = b && (await tryIt(() => upload('snap', b))); if (m) await onDone(m.id); void e.play(); };
   return err ? <NoCam err={err} /> : <div className="finder"><video ref={ref} playsInline muted /><Btn kind="main" size="lg" icon={Camera} onClick={shoot}>{label}</Btn></div>;
 }
 export function PhotoAsk({ v }: { v: View }): ReactNode { useTick(); const t = v.me.mode.photoUntil; if (!t || v.phase !== 'playing') return null; return <div className="cover"><header><div className="grow"><h2>{L('Enseña lo que ves', 'Show what you see')}</h2><p className="small dim">{L('Sin caras de gente que no juega. Si no la envías, sale tu posición exacta.', 'No faces of people who are not playing. If you do not send it, your exact position is shown.')}</p></div><span className="mono big warn">{clock(t - matchNow())}</span></header><Shutter label={L('Enviar foto', 'Send photo')} onDone={(m) => doAct({ k: 'photo', media: m }, L('Foto enviada', 'Photo sent'))} /></div>; }

@@ -48,9 +48,11 @@ export function taper(g: T.BufferGeometry, bottom: number, top = 1): T.BufferGeo
 
 export class Model {
   private lit: T.BufferGeometry[] = []; private glowing: T.BufferGeometry[] = [];
+  /** Moves whatever is added from now on, to fit hats to another head. */
+  fit: T.Matrix4 | null = null; mask: T.Matrix4 | null = null;
   add(g: T.BufferGeometry, paint: Paint, skin: Skin, o: Put = {}): this {
     const m = new T.Matrix4().compose(new T.Vector3(...(o.p ?? [0, 0, 0])), new T.Quaternion().setFromEuler(new T.Euler(...(o.r ?? [0, 0, 0]))), new T.Vector3(...(typeof o.s === 'number' ? [o.s, o.s, o.s] as V3 : o.s ?? [1, 1, 1] as V3)));
-    g.applyMatrix4(m); if (m.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]!; a[i] = a[i + 1]!; a[i + 1] = t; } }
+    if (this.fit) m.premultiply(this.fit); g.applyMatrix4(m); if (m.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]!; a[i] = a[i + 1]!; a[i + 1] = t; } }
     const pos = g.getAttribute('position'), n = pos.count, c = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), v = new T.Vector3();
     for (let i = 0; i < n; i++) {
       v.fromBufferAttribute(pos, i); const k = typeof paint === 'function' ? paint(v) : paint; c[i * 3] = k.r; c[i * 3 + 1] = k.g; c[i * 3 + 2] = k.b;

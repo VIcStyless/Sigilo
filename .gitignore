@@ -6,3 +6,6 @@ dist/
 .env.*
 !.env.example
 .data/
+apps/mobile/public/models/
+e2e/.cache/
+apps/mobile/dev/.cache/

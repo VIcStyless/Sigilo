@@ -1,0 +1,25 @@
+// Films a made-up person turning on the spot, rebuilds it and shows it as a character.
+// ?model=1 finds the joints and the outline with the real vision model; otherwise they are exact, with some noise.
+import * as T from 'three';
+import { starterLook } from '@sigilo/core';
+import { buildBody, rig, type View } from '../src/scan/body.ts';
+import { decodeScan, encodeScan } from '../src/scan/format.ts';
+import { eyes } from '../src/scan/vision.ts';
+import { Avatar, lights, primeScan } from '../src/three/avatar.ts';
+import { doll, JOINTS } from './doll.ts';
+
+const w = window as unknown as Record<string, unknown>, q = new URLSearchParams(location.search); if (q.has('head')) { await import('./scan.ts'); w.report = undefined; document.body.replaceChildren(); }
+const W = 480, H = 720, gl = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); gl.setSize(W, H); document.body.append(gl.domElement); const scene = new T.Scene(), cam = new T.PerspectiveCamera(32, W / H, 0.1, 20), bg = new T.Color('#9aa7a0'); cam.position.set(0, 0.72, 2.3); cam.lookAt(0, 0.5, 0); cam.updateMatrixWorld(); scene.add(doll, new T.HemisphereLight('#ffffff', '#8a7f74', 1.8)); const sun = new T.DirectionalLight('#fff', 1.9); sun.position.set(2, 4, 5); scene.add(sun);
+const grab = document.createElement('canvas'); grab.width = W; grab.height = H; const gx = grab.getContext('2d', { willReadFrequently: true })!, real: number[] = [], eye = q.has('model') ? await eyes('body') : null; let seed = 5; const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+const views: View[] = [], N = Number(q.get('n') ?? 24), log: unknown[] = [];
+for (let i = 0; i < N; i++) {
+  const yaw = (i / N) * Math.PI * 2; real.push(yaw); doll.rotation.y = yaw; doll.position.x = rnd() * 0.03; scene.background = null; gl.setClearColor(0, 0); gl.render(scene, cam); gx.clearRect(0, 0, W, H); gx.drawImage(gl.domElement, 0, 0); const a = gx.getImageData(0, 0, W, H); let mask = new Uint8Array((W / 2) * (H / 2)); for (let y = 0; y < H / 2; y++) for (let x = 0; x < W / 2; x++) mask[y * (W / 2) + x] = a.data[(y * 2 * W + x * 2) * 4 + 3]!;
+  scene.background = bg; gl.render(scene, cam); gx.drawImage(gl.domElement, 0, 0); const img = gx.getImageData(0, 0, W, H).data, pts = new Float32Array(99); doll.updateMatrixWorld(); for (const [k, p] of Object.entries(JOINTS)) { const v = new T.Vector3(...p).applyMatrix4(doll.matrixWorld).project(cam); pts.set([(v.x * 0.5 + 0.5) * W + rnd() * 6, (0.5 - v.y * 0.5) * H + rnd() * 6, 0.9], Number(k) * 3); } let y0 = yaw + rnd() * 0.5;
+  if (eye) { const r = eye.pose!.detectForVideo(gl.domElement, i * 100 + 1), l = r.landmarks[0], wl = r.worldLandmarks[0], m = r.segmentationMasks?.[0]; if (!l || !m || !wl) { log.push([i, 'none']); r.close(); continue; } l.forEach((p, k) => pts.set([p.x * W, p.y * H, p.visibility], k * 3)); const f = m.getAsFloat32Array(); mask = Uint8Array.from({ length: (W / 2) * (H / 2) }, (_, k) => 255 * f[Math.floor(k / (W / 2)) * 2 * m.width + (k % (W / 2)) * 2]!); const dx = wl[11]!.x - wl[12]!.x + wl[23]!.x - wl[24]!.x, dz = wl[11]!.z - wl[12]!.z + wl[23]!.z - wl[24]!.z; y0 = Math.atan2(dz, dx); log.push([Math.round(yaw * 57.3), Math.round(y0 * 57.3), m.width]); r.close(); if (Math.abs(Math.atan2(Math.sin(y0 - yaw), Math.cos(y0 - yaw))) > 1) y0 += Math.PI; }
+  views.push({ img, iw: W, ih: H, mask, mw: W / 2, mh: H / 2, pts, yaw: y0 });
+}
+console.log('filmed'); const miss = (l: number[]): string => { const e = l.map((y, i) => { const d = y - real[i]!; return Math.atan2(Math.sin(d), Math.cos(d)) * 57.3; }), m = e.reduce((a, x) => a + x, 0) / e.length, k = e.map((x) => Math.abs(x - m)); return `${(k.reduce((a, x) => a + x, 0) / k.length).toFixed(1)} worst ${Math.max(...k).toFixed(1)}`; }, first = miss(rig(views).cams.map((c) => Math.atan2(c.s, c.c))), t0 = performance.now(), out = buildBody({ views, head: (w.head as never) ?? null }, (k) => console.log('step', k)), t1 = performance.now(), file = await encodeScan(out.scan), back = await decodeScan(file.buffer as ArrayBuffer); primeScan('testbodytestbody', back);
+const s2 = new T.Scene(), c2 = new T.PerspectiveCamera(30, 0.75, 0.05, 20); s2.background = new T.Color('#1d2622'); lights(s2); const av = new Avatar({ ...starterLook('scan'), head: q.get('hat') ?? 'none', face: q.get('face') ?? 'none', back: q.get('back') ?? 'none', scan: 'testbodytestbody', scanK: 'body' }); s2.add(av.group); await new Promise((r) => setTimeout(r, 80)); gl.setSize(480, 640);
+w.view = (yaw: number, close: boolean, mv: object = {}, n = 1) => { for (let i = 0; i < n; i++) av.update(1 / 30, mv); const y = (yaw * Math.PI) / 180, d = close ? 1.6 : 4.2, h = close ? 1.36 : 0.85; c2.position.set(Math.sin(y) * d, h + 0.05, Math.cos(y) * d); c2.lookAt(0, h, 0); gl.render(s2, c2); };
+w.film = (yaw: number) => { doll.rotation.y = yaw; scene.background = bg; gl.setSize(W, H); gl.render(scene, cam); };
+w.report = { views: views.length, first, last: miss(out.yaw), ms: Math.round(t1 - t0), verts: out.scan.pos.length / 3, tris: out.scan.idx.length / 3, kb: Math.round(file.length / 1024), skin: out.skin };

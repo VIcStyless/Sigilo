@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { cleanLook, type Look } from '@sigilo/core';
 import { media } from '../lib/net.ts';
-import { decodeScan, type Scan } from '../scan/format.ts';
-import { addBody, addHead, buildBody, NECK, SHAPES } from './body.ts';
+import { decodeScan, lighter, type Scan } from '../scan/format.ts';
+import { addBack, addBody, addHead, buildBody, HEAD, NECK, SHAPES } from './body.ts';
+import { CHIN, EYES } from '../scan/head.ts';
 import { B, BONES, Model, setDetail, type BoneName } from './kit.ts';
 
 export type Mood = 'idle' | 'frozen' | 'caught' | 'ghost' | 'cheer' | 'crouch';
@@ -13,11 +14,18 @@ const cache = new Map<string, T.BufferGeometry>(), scans = new Map<string, Promi
 export const lookKey = (l: Look): string => [l.body, l.hair, l.eyes, l.top, l.bottom, l.shoes, l.head, l.face, l.back, l.skin, l.hairC, l.topC, l.accC, l.botC, l.shoeC, l.scan ?? '', l.scanK ?? ''].join('|');
 function geometry(l: Look, q: number, scan?: Scan): T.BufferGeometry {
   const k = `${lookKey(scan ? l : { ...l, scan: undefined, scanK: undefined } as unknown as Look)}#${q}`, had = cache.get(k); if (had) { cache.delete(k); cache.set(k, had); return had; }
-  setDetail(q); const g = scan ? scanned(l, scan) : buildBody(l); setDetail(1); cache.set(k, g); if (cache.size > 160) { const [old, o] = cache.entries().next().value!; cache.delete(old); o.dispose(); } return g;
+  setDetail(q); const g = scan ? scanned(l, q < 1 ? small(scan) : scan) : buildBody(l); setDetail(1); cache.set(k, g); if (cache.size > 160) { const [old, o] = cache.entries().next().value!; cache.delete(old); o.dispose(); } return g;
 }
 export const getScan = (id: string): Promise<Scan | null> => { let p = scans.get(id); if (!p) { p = fetch(media(id)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing')))).then(decodeScan).catch(() => null); scans.set(id, p); } return p; };
 export const primeScan = (id: string, s: Scan): void => { scans.set(id, Promise.resolve(s)); };
-/** A scanned head sits on the player's own clothes; a scanned body replaces everything but what is on the back. */
+const lights1 = new WeakMap<Scan, Scan>(), small = (s: Scan): Scan => { let l = lights1.get(s); if (!l) { l = lighter(s, s.kind === 'head' ? 0.0125 : 0.018); lights1.set(s, l); } return l; };
+/** Hats and glasses are drawn for the cartoon head. This takes them to the size and place of a scanned one. */
+function fitting(m: Model, p: Float32Array, k: number, eyes: number, chin: number, ok: (i: number) => boolean): void {
+  let w = 0, top = -9, front = -9, back = 9, nose = -9; const cy = NECK + HEAD.b * k * 0.93; for (let i = 0; i * 3 < p.length; i++) { if (!ok(i)) continue; const x = Math.abs(p[i * 3]!), y = p[i * 3 + 1]!, z = p[i * 3 + 2]!; if (y > chin) nose = Math.max(nose, z); if (y < eyes) continue; w = Math.max(w, x); top = Math.max(top, y); back = Math.min(back, z); if (y > eyes + 0.04 * k) front = Math.max(front, z); }
+  if (top < eyes + 0.05) return; const make = (line: number, to: number, sy: number, wide: number, f: number): T.Matrix4 => new T.Matrix4().compose(new T.Vector3(0, to - line * sy, (f + back) / 2), new T.Quaternion(), new T.Vector3((w * wide) / (HEAD.a * k), sy, ((f - back) / 2) * 1.03 / (HEAD.c * k)));
+  const line = cy + 0.012 * k; m.fit = make(line, eyes, (top - eyes) / (cy + HEAD.b * k - line), 1.03, front); m.mask = make(cy - 0.022 * k, eyes - 0.075 * k, (eyes - chin - 0.06 * k) / (0.185 * k), 1.04, nose + 0.012);
+}
+/** A scanned head sits on the player's own clothes. A scanned body brings its own, and still wears hats and backpacks. */
 function scanned(l: Look, s: Scan): T.BufferGeometry {
   const m = new Model(), n = s.pos.length / 3, k = SHAPES[l.body]?.hd ?? 1, g = new T.BufferGeometry(), p = new Float32Array(s.pos), c = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), t = new T.Color();
   for (let i = 0; i < n; i++) {
@@ -25,7 +33,10 @@ function scanned(l: Look, s: Scan): T.BufferGeometry {
     t.setRGB(s.col[i * 3]! / 255, s.col[i * 3 + 1]! / 255, s.col[i * 3 + 2]! / 255, T.SRGBColorSpace); c[i * 3] = t.r; c[i * 3 + 1] = t.g; c[i * 3 + 2] = t.b;
   }
   g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setIndex(new T.BufferAttribute(new Uint32Array(s.idx), 1)); g.computeVertexNormals(); g.setAttribute('color', new T.BufferAttribute(c, 3)); g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); m.raw(g);
-  if (s.kind === 'head') { addBody(m, l); addHead(m, l, true); }
+  if (s.kind === 'head') { addBody(m, l); fitting(m, p, k, NECK - 0.03 + EYES * k, NECK - 0.03 + CHIN * k, () => true); addHead(m, l, true); } else {
+    let z = 0; for (let i = 0; i < n; i++) if (si[i * 4] === B.chest && Math.abs(p[i * 3]!) < 0.1 && p[i * 3 + 1]! > 0.74 && p[i * 3 + 1]! < 1) z = Math.min(z, p[i * 3 + 2]!); addBack(m, l, z);
+    fitting(m, p, k, NECK - 0.03 + EYES, NECK - 0.03 + CHIN, (i) => si[i * 4] === B.head && p[i * 3 + 1]! > 1.1); addHead(m, l, true);
+  }
   return m.build();
 }
 
