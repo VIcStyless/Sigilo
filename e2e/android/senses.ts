@@ -1,10 +1,10 @@
 // The rest of the phone in the emulator: cameras, microphone, compass, voice, notifications with the app closed and how smooth it runs.
 import { BASE, befriend, Phone } from '../../apps/server/test/kit.ts';
-import { adb, device, done, fix, MAIN, notes, ok, page, PKG, sh, shot, sleep, tap } from './droid.ts';
+import { adb, device, done, fix, fresh, MAIN, notes, ok, page, PKG, sh, shot, sleep, slow, tap } from './droid.ts';
 
 const OUT = process.argv[2] ?? '.', API = 'http://127.0.0.1:8787';
 await adb('reverse', 'tcp:8787', 'tcp:8787'); await sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 600000');
-await sh(`am force-stop ${PKG}`); await sh(`pm clear ${PKG}`); await sh(`cmd locale set-app-locales ${PKG} --locales es-ES`); await fix(BASE[0], BASE[1]); await sleep(2500); await sh(`am start -W -n ${MAIN}`);
+await fresh(); await fix(BASE[0], BASE[1]); await sleep(2500); await sh(`am start -W -n ${MAIN}`);
 let d = await device(), p = await page(d);
 await p.getByRole('button', { name: 'Jugar', exact: true }).click(); await p.getByLabel('Nombre').fill('Droide'); await p.getByLabel('Año de nacimiento').fill('2000'); await p.getByRole('button', { name: 'Crear jugador' }).click(); await p.getByRole('button', { name: 'Lo tengo' }).click(); await sleep(800);
 const plug = <T>(m: string, a: object = {}): Promise<T> => p.evaluate(([k, x]) => (window as any).Capacitor.Plugins.Tracker[k as string](x), [m, a] as const) as Promise<T>;

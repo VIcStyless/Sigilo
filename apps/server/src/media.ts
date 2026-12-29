@@ -51,10 +51,11 @@ export class Media {
   }
   routes(app: FastifyInstance): void {
     app.get<{ Params: { id: string } }>('/m/:id', (req, res) => {
-      const m = /^\w{22}$/.test(req.params.id) && this.db.get<{ mime: string }>('select mime from media where id=?', req.params.id), f = m && this.file(req.params.id);
-      if (!m || !f || !existsSync(f)) { void res.code(404).send({ e: 'missing' }); return; }
+      const m = /^\w{22}$/.test(req.params.id) && this.db.get<{ mime: string; kind: MediaKind; t: number }>('select mime,kind,t from media where id=?', req.params.id), f = m && this.file(req.params.id);
+      // What has expired is gone, even if the clean-up has not come by yet, and no phone keeps it for longer.
+      const left = m ? rule[m.kind].keep - (Date.now() - m.t) : 0; if (!m || !f || left <= 0 || !existsSync(f)) { void res.code(404).send({ e: 'missing' }); return; }
       const size = statSync(f).size, range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
-      void res.headers({ 'content-type': m.mime, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'accept-ranges': 'bytes', 'cross-origin-resource-policy': 'cross-origin' });
+      void res.headers({ 'content-type': m.mime, 'cache-control': `private, max-age=${Math.floor(Math.min(365 * DAY, left) / 1000)}, immutable`, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'accept-ranges': 'bytes', 'cross-origin-resource-policy': 'cross-origin' });
       if (range) { const a = Number(range[1]), z = Math.min(size - 1, range[2] ? Number(range[2]) : size - 1); if (a > z) { void res.code(416).send(); return; } void res.code(206).headers({ 'content-range': `bytes ${a}-${z}/${size}`, 'content-length': z - a + 1 }).send(createReadStream(f, { start: a, end: z })); return; }
       void res.header('content-length', size).send(createReadStream(f));
     });

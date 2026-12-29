@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LIMITS } from '@sigilo/core';
 import { Phone, serve, skip, BASE, type Rig } from './kit.ts';
@@ -82,6 +83,10 @@ describe.concurrent('a match over the network', () => {
     skip(rig.app, code, 400); await h.until(() => h.v!.phase === 'ended'); expect((await up(a, t + 20_000)).s).toBe(200); // the last pieces arrive after the end
     const r = await h.ok('GET', `/api/replay/${ref}`); expect(r.povs.map((p: { who: string; t: number }) => [p.who, p.t])).toEqual([[a.id, t], [h.id, t + 500], [a.id, t + 10_000], [a.id, t + 20_000]]); const f = await fetch(`${rig.url}/m/${r.povs[0].id}`, { headers: { range: 'bytes=0-9' } }); expect(f.status).toBe(206); expect(f.headers.get('content-type')).toBe('video/mp4');
     await a.ok('POST', `/api/replay/${ref}/share`); expect(await x.ok('GET', `/api/replay/${ref}`)).not.toHaveProperty('povs'); expect(await a.ok('DELETE', `/api/pov/${ref}`)).toEqual({ n: 3 }); expect((await h.ok('GET', `/api/replay/${ref}`)).povs).toHaveLength(1); expect((await fetch(`${rig.url}/m/${one.b.id}`)).status).toBe(404);
+    // A week later nobody can see any of it, with or without the daily clean-up, which then empties the disk.
+    const left = r.povs[1].id as string, see = async (): Promise<number> => (await fetch(`${rig.url}/m/${left}`)).status, file = rig.app.media.file(left); const old = await fetch(`${rig.url}/m/${left}`); expect(old.headers.get('cache-control')).toMatch(/max-age=60\d{4},/); expect((await h.ok('GET', '/api/history'))[0].has).toBe(1);
+    rig.app.db.run('update history set t=t-? where id=?', 8 * 86_400_000, ref); rig.app.db.run('update media set t=t-? where id=?', 8 * 86_400_000, left); expect((await h.api('GET', `/api/replay/${ref}`)).s).toBe(410); expect((await h.ok('GET', '/api/history'))[0].has).toBe(0); expect(await see()).toBe(404); expect(existsSync(file)).toBe(true);
+    await rig.app.daily(); expect(existsSync(file)).toBe(false); expect(rig.app.db.get('select 1 x from history where id=? and replay is not null', ref)).toBeUndefined();
     const plain = await game(['Bea', 'Ciro']); await plain.ps[0].act({ k: 'start' }); await plain.ps[1].until(() => plain.ps[1].v!.phase === 'playing'); expect((await up(plain.ps[1], t, mp4(500), `${plain.ps[1].v!.id}-1`)).s).toBe(403);
   });
   it('makes room by dropping the oldest recordings, never the running ones', async () => {

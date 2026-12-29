@@ -1,0 +1,15 @@
+# The server sleeps when nobody plays. Waking it once a day lets it delete what has expired, and tells us if it is down.
+name: Daily
+on:
+  schedule: [{ cron: '23 3 * * *' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  wake:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors https://sigilo.fly.dev/api/health
+          sleep 90
+          curl -fsS --retry 3 --retry-all-errors https://sigilo.fly.dev/api/health

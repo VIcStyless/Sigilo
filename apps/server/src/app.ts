@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { MODES } from '@sigilo/core';
 import { ZodError } from 'zod';
 import { Ai } from './ai.ts';
-import { Auth } from './auth.ts';
+import { Auth, ipOf } from './auth.ts';
 import { Awake } from './awake.ts';
 import { Chats } from './chat.ts';
 import { Db } from './db.ts';
@@ -49,7 +49,9 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
     const page = (title?: string, about?: string): string => (title ? html.replace(/<title>.*?<\/title>/, `<title>${esc(title)}</title>`).replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(title)}`).replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(about ?? '')}`) : html);
     web.setNotFoundHandler((r, res) => {
       const path = r.url.split('?')[0]!; if (r.method !== 'GET' || path.startsWith('/api/') || /\.\w{2,12}$/.test(path)) return res.code(404).send({ e: 'missing' });
-      const j = /^\/j\/(\w{5})$/.exec(path), room = j && rooms.code(j[1]!), c = /^\/c\/(\w{8})$/.exec(path), comm = c && db.get<{ name: string; about: string }>('select name,about from comms where code=?', c[1]!.toUpperCase());
+      const j = /^\/j\/(\w{5})$/.exec(path), c = /^\/c\/(\w{8})$/.exec(path);
+      // The preview says whether a code exists, so nobody may try them one after another.
+      const may = !!(j || c) && hub.lim.take(`peek:${ipOf(r)}`, 30, 0.2), room = may && j && rooms.code(j[1]!), comm = may && c && db.get<{ name: string; about: string }>('select name,about from comms where code=?', c[1]!.toUpperCase());
       const body = room ? page(`Partida de ${MODES[room.m.s.mode].name.es} en Sigilo`, `${room.m.p(room.m.s.host)?.name ?? ''} te espera. Código ${room.m.s.code}.`) : comm ? page(`${comm.name} en Sigilo`, comm.about || 'Te invitan a una comunidad.') : page();
       return res.headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': CSP, 'permissions-policy': 'geolocation=(self), camera=(self), microphone=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), screen-wake-lock=(self), fullscreen=(self)' }).send(body);
     });
