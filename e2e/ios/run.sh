@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 OUT="${1:-shots/ios}"; mkdir -p "$OUT"
 APP=apps/mobile/ios/App/build/Build/Products/Debug-iphonesimulator/App.app
 [ -z "$CPU" ] || node -e 'const fs = require("fs"), f = process.argv[1], x = fs.readFileSync(f, "utf8"); if (!x.includes("noGl")) fs.writeFileSync(f, x.replace("<head>", "<head><script>const noGl = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...x) { return /webgl/.test(k) ? null : noGl.call(this, k, ...x); };</script>"))' "$APP/public/index.html"
-export UDID="${UDID:-$(xcrun simctl list devices available -j | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices, k = Object.keys(d).filter((x) => /iOS/.test(x) && d[x].some((y) => /^iPhone/.test(y.name))).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1); console.log(d[k].find((y) => /^iPhone/.test(y.name)).udid)')}"
+export UDID="${UDID:-$(sh e2e/ios/pick.sh)}"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b | tail -1
 (cd e2e/ios/hand && xcodegen -q && xcodebuild -quiet build-for-testing -project Hand.xcodeproj -scheme Hand -destination "id=$UDID" -derivedDataPath build)

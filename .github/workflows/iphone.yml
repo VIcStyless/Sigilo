@@ -24,13 +24,15 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
       # Some of GitHub's Macs start with an older one.
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
+      # The first start of a simulator takes minutes, so it goes on while the app is built.
+      - run: xcrun simctl boot "$(sh e2e/ios/pick.sh)"
+      - run: pnpm install --frozen-lockfile
       - run: sh scripts/apple.sh
       - name: Tracker tests
         run: |
-          ID=$(xcrun simctl list devices available -j | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices; console.log(Object.keys(d).filter((k) => /iOS/.test(k)).flatMap((k) => d[k]).filter((x) => /^iPhone/.test(x.name)).at(-1).udid)')
+          ID=$(sh e2e/ios/pick.sh)
           cd packages/tracker && xcodebuild -list && xcodebuild test -quiet -scheme SigiloTracker -destination "id=$ID" -derivedDataPath .build/xcode
       - run: brew install --quiet xcodegen
       - name: A match in the simulator

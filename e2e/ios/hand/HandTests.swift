@@ -21,8 +21,10 @@ final class HandTests: XCTestCase {
     }
 
     /// `x` may hold several possible names separated by bars: the first one on screen is used.
+    /// A text box is read together with its help, so there the beginning is enough.
     private func find(_ a: XCUIApplication, _ x: String, _ wait: Double, _ kind: XCUIElement.ElementType = .any) -> XCUIElement? {
-        let q = a.descendants(matching: kind).matching(NSPredicate(format: "label IN %@", x.components(separatedBy: "|"))).firstMatch
+        let p = kind == .textField || kind == .textView ? NSPredicate(format: "label BEGINSWITH %@", x) : NSPredicate(format: "label IN %@", x.components(separatedBy: "|"))
+        let q = a.descendants(matching: kind).matching(p).firstMatch
         return q.waitForExistence(timeout: wait) ? q : nil
     }
 
@@ -34,7 +36,8 @@ final class HandTests: XCTestCase {
         case "see": return find(app, x, wait)?.label
         case "type":
             guard let e = find(app, x, wait, .textField) ?? find(app, x, 1, .textView) else { return nil }
-            e.tap(); Thread.sleep(forTimeInterval: 0.6); e.typeText(c["v"] ?? ""); return e.value as? String ?? ""
+            e.tap(); Thread.sleep(forTimeInterval: 1.2); let keys = app.keyboards.firstMatch
+            let hidden = keys.exists && e.frame.maxY > keys.frame.minY; e.typeText(c["v"] ?? ""); return hidden ? "behind the keyboard: \(e.frame) \(keys.frame)" : ""
         case "alert": guard let b = find(phone, x, wait, .button) else { return nil }; b.tap(); return x
         case "home": XCUIDevice.shared.press(.home); return "home"
         // There is no public way to press the side button in a test.

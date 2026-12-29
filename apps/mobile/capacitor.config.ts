@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import type { KeyboardResize, KeyboardStyle } from '@capacitor/keyboard';
 
 const config: CapacitorConfig = {
   appId: 'io.github.vicstyless.sigilo',
@@ -10,7 +11,8 @@ const config: CapacitorConfig = {
   ios: { contentInset: 'never', scheme: 'Sigilo' },
   plugins: {
     SplashScreen: { launchAutoHide: false, backgroundColor: '#070b0a', showSpinner: false },
-    Keyboard: { resize: 'native', style: 'DARK' },
+    // The page itself makes room for the keyboard (main.tsx): SwiftUI undoes any change of size made from outside.
+    Keyboard: { resize: 'none' as KeyboardResize, style: 'DARK' as KeyboardStyle },
     SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' },
   },
 };

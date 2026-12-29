@@ -29,13 +29,16 @@ export async function fresh(): Promise<void> {
   await sh('wm size 360x720; wm density 160'); await adb('push', f, '/data/local/tmp/p.xml'); await sh(`chmod 644 /data/local/tmp/p.xml; run-as ${PKG} mkdir -p shared_prefs; run-as ${PKG} cp /data/local/tmp/p.xml shared_prefs/CapacitorStorage.xml`);
 }
 
-/** Taps something of the system, like the button of a permission, by a piece of its id or text. */
+/** Taps something of the system, like the button of a permission, by a piece of its id or text. It may still be sliding in, so it insists until it leaves. */
 export async function tap(what: RegExp, ms = 12_000): Promise<string> {
-  for (const t = Date.now(); Date.now() - t < ms * slow; await sleep(400)) {
-    const x = await sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml');
-    for (const n of x.match(/<node [^>]*>/g) ?? []) { const id = `${/resource-id="([^"]*)"/.exec(n)?.[1]} ${/ text="([^"]*)"/.exec(n)?.[1]}`, b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n); if (b && what.test(id)) { await sh(`input tap ${(Number(b[1]) + Number(b[3])) / 2} ${(Number(b[2]) + Number(b[4])) / 2}`); return id; } }
+  let hit = '', was = '';
+  for (const t = Date.now(); Date.now() - t < ms * slow; await sleep(hit ? 900 : 400)) {
+    const x = await sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml'), says = [...x.matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join('|'); let at: string | null = null, id = '';
+    for (const n of x.match(/<node [^>]*>/g) ?? []) { const q = `${/resource-id="([^"]*)"/.exec(n)?.[1]} ${/ text="([^"]*)"/.exec(n)?.[1]}`, b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n); if (b && what.test(q)) { id = q; at = `${(Number(b[1]) + Number(b[3])) / 2} ${(Number(b[2]) + Number(b[4])) / 2}`; break; } }
+    // Gone, or already another question with the same buttons.
+    if (hit && (!at || says !== was)) return hit; if (at) { hit = id; was = says; await sh(`input tap ${at}`); }
   }
-  throw new Error(`nothing on screen like ${what}`);
+  if (hit) return hit; throw new Error(`nothing on screen like ${what}`);
 }
 export const service = async (): Promise<string> => { const x = await sh(`dumpsys activity services ${PKG}`); return /TrackService/.test(x) ? (/isForeground=(\w+)/.exec(x)?.[1] ?? '?') : 'none'; };
 export const notes = async (): Promise<string[]> => (await sh('dumpsys notification --noredact')).split('NotificationRecord(').filter((x) => new RegExp(`^0x\\w+: pkg=${PKG} `).test(x)).map((x) => `${/android\.title=\w+ \(([^)]*)\)/.exec(x)?.[1]}: ${/android\.text=\w+ \(([^)]*)\)/.exec(x)?.[1]}`);
