@@ -5,7 +5,7 @@ import '@fontsource-variable/martian-mono/index.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './ui/app.css';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
+import { App, Safe } from './App.tsx';
 import { isNative, ready } from './lib/native.ts';
 import { go, home, setPrefs, start, useStore } from './lib/store.ts';
 import { watchLinks } from './lib/links.ts';
@@ -18,7 +18,7 @@ if (import.meta.env.DEV) (window as unknown as { __app: object }).__app = { S: u
 // Phones only allow sound after the first touch.
 addEventListener('pointerdown', unlock, { once: true, capture: true });
 document.addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement).closest('input,textarea,.sel')) e.preventDefault(); });
-void loadAt().finally(() => { createRoot(document.getElementById('root')!).render(<App />); watchLinks(); void start().finally(ready); });
+void loadAt().finally(() => { createRoot(document.getElementById('root')!).render(<Safe><App /></Safe>); watchLinks(); void start().finally(ready); });
 // Safari pushes the page up when the keyboard opens. Leaving it the free height keeps the header and the text box in sight.
 const vv = window.visualViewport; if (!isNative && vv && /iPhone|iPad/.test(navigator.userAgent)) vv.addEventListener('resize', () => { document.documentElement.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - vv.height))}px`); scrollTo(0, 0); });
 // Opens the app with no connection. The phone apps carry their own files, so they do not need it.

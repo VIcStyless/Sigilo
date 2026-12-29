@@ -6,6 +6,7 @@ import { matchWorld, myAt } from '../../game/world.ts';
 import { useCamera } from '../../lib/camera.ts';
 import { askMotion } from '../../lib/gps.ts';
 import { L, metres } from '../../lib/i18n.ts';
+import { toast } from '../../lib/store.ts';
 import { onBack } from '../../lib/native.ts';
 import { onOrient } from '../../lib/orient.ts';
 import { matchNow } from '../../lib/store.ts';
@@ -23,7 +24,8 @@ export function Ar({ v, onClose }: { v: View; onClose: () => void }): ReactNode 
   const { ref: vid, err } = useCamera('environment'), box = useRef<HTMLDivElement>(null), [lost, setLost] = useState(true), ref = useRef(v); ref.current = v; useEffect(() => onBack(() => { onClose(); return true; }), []);
   useEffect(() => { void askMotion(); }, []);
   useEffect(() => {
-    const host = box.current!, gl = new T.WebGLRenderer({ antialias: true, alpha: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, 0.1, 400), items = new Map<string, Item>(), ps = new Particles(400), wall = new Wall(); lights(scene); scene.add(ps.mesh, wall.mesh); gl.setPixelRatio(Math.min(devicePixelRatio, 2)); host.prepend(gl.domElement);
+    const host = box.current!; let gl: T.WebGLRenderer; try { gl = new T.WebGLRenderer({ antialias: true, alpha: true }); } catch { toast(L('El móvil no puede abrir esta vista ahora', 'Your phone cannot open this view now'), 'warn'); onClose(); return; }
+    const scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, 0.1, 400), items = new Map<string, Item>(), ps = new Particles(400), wall = new Wall(); lights(scene); scene.add(ps.mesh, wall.mesh); gl.setPixelRatio(Math.min(devicePixelRatio, 2)); host.prepend(gl.domElement);
     // A phone's main camera sees about 69 degrees along its long side; cropping to the screen reduces it.
     const size = (): void => { const w = host.clientWidth, h = host.clientHeight, e = vid.current, long = e?.videoWidth ? Math.max(e.videoWidth, e.videoHeight) / Math.min(e.videoWidth, e.videoHeight) : 16 / 9, k = h > w ? Math.min(1, h / w / long) : 1 / long; gl.setSize(w, h); cam.aspect = w / h; cam.fov = (2 * Math.atan(Math.tan((69 * Math.PI) / 360) * k) * 180) / Math.PI; cam.updateProjectionMatrix(); }; size(); addEventListener('resize', size); vid.current?.addEventListener('loadedmetadata', size);
     const aim = new T.Quaternion(); let got = false; const off = onOrient((q) => { aim.copy(q); if (!got) { got = true; cam.quaternion.copy(q); setLost(false); } }); cam.position.set(0, 1.55, 0);

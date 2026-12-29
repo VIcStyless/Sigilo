@@ -13,8 +13,9 @@ export const stage = (): Stage | null => s;
 /** Runs now, or as soon as there is a map. */
 export function withStage(f: (s: Stage) => void): void { if (s) f(s); else waiting.push(f); }
 export const lookOf = (p: Prefs): MapLook => ({ theme: p.theme, buildings: p.map3d, relief: p.relief, photo: p.photo, lang: getLang() });
-export function mountStage(box: HTMLElement, p: Prefs): () => void {
-  s = new Stage(box, lookOf(p), DEMO); s.saver = p.saver; s.calm = p.calm; s.photo = picture; for (const f of waiting.splice(0)) f(s);
+/** `lost` runs when the map has gone blank for good. */
+export function mountStage(box: HTMLElement, p: Prefs, lost: () => void): () => void {
+  s = new Stage(box, lookOf(p), DEMO); s.onLost = lost; s.saver = p.saver; s.calm = p.calm; s.photo = picture; for (const f of waiting.splice(0)) f(s);
   if (import.meta.env.DEV) (window as unknown as { __stage: Stage }).__stage = s;
   return () => { s?.destroy(); s = null; };
 }

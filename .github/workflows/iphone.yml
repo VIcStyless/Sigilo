@@ -18,7 +18,7 @@ jobs:
   match:
     name: A match in the simulator
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -32,6 +32,7 @@ jobs:
           cd packages/tracker && xcodebuild -list && xcodebuild test -quiet -scheme SigiloTracker -destination "id=$ID" -derivedDataPath .build/xcode
       - run: brew install --quiet xcodegen
       - name: A match in the simulator
+        env: { CPU: 1 }
         run: sh e2e/ios/run.sh shots
       - uses: actions/upload-artifact@v7
         if: always()

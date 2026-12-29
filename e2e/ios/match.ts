@@ -4,14 +4,18 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { dest, dist, type LngLat } from '../../packages/core/src/index.ts';
 import { BASE, Phone } from '../../apps/server/test/kit.ts';
 import { done, ok, road, sleep } from '../android/droid.ts';
 
 const [, , OUT = '.', APP = '', HAND = ''] = process.argv, ID = process.env.UDID ?? 'booted', PKG = 'io.github.vicstyless.sigilo', API = 'http://127.0.0.1:8787', t0 = Date.now(), step = (x: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${x}`);
-mkdirSync(OUT, { recursive: true }); const run = promisify(execFile), sim = async (...a: string[]): Promise<string> => (await run('xcrun', ['simctl', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 })).stdout, shot = (n: string): Promise<string> => sim('io', ID, 'screenshot', join(OUT, `${n}.png`));
+mkdirSync(OUT, { recursive: true }); const run = promisify(execFile), sim = async (...a: string[]): Promise<string> => (await run('xcrun', ['simctl', ...a], { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90_000 })).stdout, shot = (n: string): Promise<string> => sim('io', ID, 'screenshot', join(OUT, `${n}.png`));
+
+setTimeout(() => { console.log('FAIL  it takes too long'); process.exit(1); }, 14 * 60_000).unref();
+/** Opens the app and keeps what it says in a file. */
+let times = 0; const open = async (): Promise<void> => { const f = resolve(OUT, `console-${++times}`); await sim('launch', '--terminate-running-process', `--stdout=${f}.out.txt`, `--stderr=${f}.err.txt`, ID, PKG, '-AppleLanguages', '(es)', '-AppleLocale', 'es_ES'); await hand('front'); };
 
 /* ---------- the finger ---------- */
 const dir = mkdtempSync(join(tmpdir(), 'hand-')); let n = 0;
@@ -30,7 +34,7 @@ const finger = spawn('xcodebuild', ['test-without-building', '-xctestrun', HAND,
 for (const t = Date.now(); !existsSync(join(dir, 'ready')); await sleep(300)) if (Date.now() - t > 180_000 || finger.exitCode != null) { console.log(said); throw new Error('the hand did not start'); }
 
 try {
-  step('account'); await hand('open'); await sleep(6000); await shot('1-welcome'); await tap('Jugar', '40'); ok(await hand('type', 'Nombre', { v: 'Manzana' }) != null, 'writes the name'); ok(await hand('type', 'Año de nacimiento', { v: '2000' }) != null, 'and the year'); await shot('2-keyboard'); await tap('Crear jugador'); await tap('Lo tengo');
+  step('account'); await open(); await sleep(6000); await shot('1-welcome'); await tap('Jugar', '40'); ok(await hand('type', 'Nombre', { v: 'Manzana' }) != null, 'writes the name'); ok(await hand('type', 'Año de nacimiento', { v: '2000' }) != null, 'and the year'); await shot('2-keyboard'); await tap('Crear jugador'); await tap('Lo tengo');
   const h = await new Phone(API, 'Vega').signup(), c = await new Phone(API, 'Olmo').signup(); await h.live(); await c.live();
   const { code } = await h.ok('POST', '/api/rooms', { mode: 'classic', area: { kind: 'circle', c: BASE, r: 400 }, cfg: { hideSec: 0, durationMin: 30, pingSec: 60 }, name: 'Prueba' }); await h.join(code); await c.join(code); const near = setInterval(() => { h.at(20); c.at(-150); }, 2000); near.unref();
 
@@ -50,8 +54,8 @@ try {
 
   step('back in'); await hand('side'); await sleep(800); await hand('home'); await hand('front'); await sleep(6000); await shot('9-back'); ok(gap() < 25, 'the match is on screen again', { gap: gap() });
 
-  step('closed by the player'); await sim('terminate', ID, PKG); await sleep(14_000); console.log('  meanwhile', { gap: gap(), q: me().q, online: me().online }); await hand('open'); await sleep(9000); ok(gap() < 25 && me().q === 'good' && me().team === 'hider', 'opening it again is enough to go on', { gap: gap(), q: me().q, team: me().team }); await shot('10-again');
+  step('closed by the player'); await sim('terminate', ID, PKG); await sleep(14_000); console.log('  meanwhile', { gap: gap(), q: me().q, online: me().online }); await open(); await sleep(9000); ok(gap() < 25 && me().q === 'good' && me().team === 'hider', 'opening it again is enough to go on', { gap: gap(), q: me().q, team: me().team }); await shot('10-again');
 
   step('end'); await hand('home'); await sleep(1500); await h.act({ k: 'end' }); await sleep(9000); await shot('11-over'); await hand('front'); await sleep(3000); await shot('12-result'); clearInterval(near); h.bye(); c.bye();
-} catch (e) { ok(false, e instanceof Error ? e.message : String(e)); await shot('failed').catch(() => ''); console.log(said.slice(-1500)); } finally { await hand('end').catch(() => null); finger.kill(); }
+} catch (e) { ok(false, e instanceof Error ? e.message : String(e)); await shot('failed').catch(() => ''); writeFileSync(join(OUT, 'failed.txt'), await hand('all').catch(() => null) ?? ''); console.log(said.slice(-1500)); } finally { await hand('end').catch(() => null); finger.kill(); }
 done();

@@ -56,8 +56,8 @@ function onEvent(e: Ev): void {
   // A hit on yourself is bad news; the same event about a rival is not.
   const tone: Tone = e.k === 'caught' ? (e.b === me ? 'bad' : e.a === me ? 'good' : 'warn') : e.k === 'end' ? 'epic' : d.tone;
   if (d.show === 'feed' || d.show === 'toast' || d.show === 'banner') set((s) => ({ feed: [...s.feed.slice(-120), { id: e.id, t: e.t, x, tone, ...(e.at && { at: e.at }), ...((e.a ?? e.b) && { who: e.a ?? e.b }) }] }));
-  // Being out of the zone has its own red bar, with the time left.
-  if (d.show === 'toast' && e.k !== 'out' && (e.k !== 'opened' || about)) toast(x, tone);
+  // Being out of the zone has its own red bar, with the time left, and once it is over the result says it all.
+  if (d.show === 'toast' && e.k !== 'out' && v.phase !== 'ended' && (e.k !== 'opened' || about)) toast(x, tone);
   if (d.show === 'banner') { const id = n++; set({ banner: { id, x, tone } }); setTimeout(() => set((s) => (s.banner?.id === id ? { banner: null } : {})), 3600); }
   if (e.k === 'coin' || e.k === 'core') { const id = n++; set((s) => ({ coins: [...s.coins.slice(-5), { id, n: e.n ?? 0 }] })); setTimeout(() => set((s) => ({ coins: s.coins.filter((c) => c.id !== id) })), 1400); }
   if (e.k === 'snapIn' && e.cam && e.x) { const q = v.pings.find((p) => p.id === e.x), one = { ping: e.x, t: q?.t ?? e.t, at: e.t, cam: e.cam, ...(e.a && { who: e.a }) }; set((s) => ({ shots: [...s.shots.filter((p) => p.ping !== one.ping).slice(-79), one] })); }

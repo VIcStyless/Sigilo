@@ -29,7 +29,6 @@ final class HandTests: XCTestCase {
     private func run(_ c: [String: String]) -> String? {
         let x = c["x"] ?? "", wait = Double(c["wait"] ?? "") ?? 10
         switch c["do"] {
-        case "open": app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]; app.launch(); return "open"
         case "front": app.activate(); return "front"
         case "tap": guard let e = find(app, x, wait) else { return nil }; e.tap(); return e.label
         case "see": return find(app, x, wait)?.label

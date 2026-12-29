@@ -1,5 +1,5 @@
 import { Broadcast, ChatCircleDots, MapTrifold, TShirt, UserCircle, UsersThree, type Icon } from '@phosphor-icons/react';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { MODES } from '@sigilo/core';
 import { getApp, later } from './lib/app.ts';
 import { onAskGps } from './lib/gps.ts';
@@ -30,13 +30,23 @@ export function route(s: Screen): ReactNode {
 /** Screens that show the map through instead of covering it. */
 const SEE = new Set(['create', 'replay']);
 
+/** Starting again is safe at any time: the match lives on the server, and the phone's own service keeps saying where you are. False when it has just been done and did not help. */
+const again = (): boolean => { if (Date.now() - Number(sessionStorage.getItem('again') ?? 0) < 120_000) return false; sessionStorage.setItem('again', String(Date.now())); location.reload(); return true; };
+/** A broken screen must never leave a blank phone in the middle of a match. */
+export class Safe extends Component<{ children: ReactNode }, { err: string }> {
+  override state = { err: '' };
+  static getDerivedStateFromError(e: unknown): { err: string } { return { err: e instanceof Error ? e.message : String(e) }; }
+  override componentDidCatch(): void { if (import.meta.env.PROD) again(); }
+  override render(): ReactNode { return this.state.err ? <div className="dialog"><div><h2>{L('Algo ha fallado', 'Something broke')}</h2><p className="dim">{L('Si estabas en una partida, sigue en marcha. Vuelve a abrir Sigilo y seguirás donde estabas.', 'If you were in a match, it is still on. Open Sigilo again and you will be back where you were.')}</p><p className="tiny mute mono sel">{this.state.err.slice(0, 200)}</p><Btn kind="main" onClick={() => location.reload()}>{L('Volver a abrir', 'Open again')}</Btn></div></div> : this.props.children; }
+}
+
 function MapHost(): ReactNode {
-  const box = useRef<HTMLDivElement>(null), prefs = useStore((s) => s.prefs), tab = useStore((s) => s.tab), top = useStore((s) => s.stack.at(-1)?.k), boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), [bad, setBad] = useState(false);
-  useEffect(() => { try { return mountStage(box.current!, prefs); } catch { setBad(true); return undefined; } }, []);
+  const box = useRef<HTMLDivElement>(null), prefs = useStore((s) => s.prefs), tab = useStore((s) => s.tab), top = useStore((s) => s.stack.at(-1)?.k), boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), [bad, setBad] = useState<'none' | 'lost' | null>(null);
+  useEffect(() => { try { return mountStage(box.current!, prefs, () => { if (!again()) setBad('lost'); }); } catch { setBad('none'); return undefined; } }, []);
   useEffect(() => { const s = stage(); if (s) { s.style(lookOf(prefs)); s.saver = prefs.saver; s.calm = prefs.calm; } }, [prefs]);
   // Nothing is drawn under a page that hides the map, unless the screen is wide enough to show both.
   useEffect(() => { const f = (): void => stage()?.show(innerWidth >= 900 || boot === 'out' || (top ? SEE.has(top) : inMatch || tab === 'play')); f(); addEventListener('resize', f); return () => removeEventListener('resize', f); }, [boot, tab, top, inMatch]);
-  return <><div ref={box} className="map" />{bad && <div className="empty" style={{ position: 'absolute', inset: 0, top: '20%' }}><h3>{L('Este navegador no puede dibujar el mapa 3D', 'This browser cannot draw the 3D map')}</h3><p>{L('Actívale la aceleración gráfica (WebGL) o usa la app.', 'Turn on graphics acceleration (WebGL) or use the app.')}</p></div>}</>;
+  return <><div ref={box} className="map" />{bad && <div className="empty" style={{ position: 'absolute', inset: 0, top: '20%', padding: '36px 72px' }}><h3>{L('No puedo dibujar el mapa', 'I cannot draw the map')}</h3><p>{bad === 'lost' || isNative ? L('El móvil se ha quedado sin memoria gráfica. Cierra otras apps y prueba otra vez.', 'Your phone has run out of graphics memory. Close other apps and try again.') : L('Activa la aceleración gráfica (WebGL) de este navegador o usa la app.', 'Turn on graphics acceleration (WebGL) in this browser or use the app.')}</p><Btn onClick={() => location.reload()}>{L('Reintentar', 'Retry')}</Btn></div>}</>;
 }
 const TABS: [Tab, Icon, string, string][] = [['play', MapTrifold, 'Jugar', 'Play'], ['chats', ChatCircleDots, 'Chats', 'Chats'], ['comms', UsersThree, 'Comunidad', 'Community'], ['look', TShirt, 'Personaje', 'Character'], ['me', UserCircle, 'Tú', 'You']];
 function Nav(): ReactNode {
