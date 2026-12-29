@@ -26,6 +26,10 @@ describe('accounts', () => {
     let s = await start(); reply = () => [200, { id_token: jwt({ nonce: s.nonce }) }]; const l = await back(s.state); expect(l).toMatch(/^io\.github\.vicstyless\.sigilo:\/\/auth\?h=/); const h = l.split('h=')[1]!, p = new Phone(rig.url, 'g');
     expect((await p.api('POST', '/api/auth/handoff', { h, v: 'w'.repeat(43) })).s).toBe(400); expect((await p.api('POST', '/api/auth/handoff', { h, v })).s).toBe(400); // a failed try burns it
     s = await start(); const h2 = (await back(s.state)).split('h=')[1]!, ok = await p.ok('POST', '/api/auth/handoff', { h: h2, v }); expect(ok).toMatchObject({ me: { name: 'Vega', google: true, birth: null } });
+    // Google does not say how old they are: nothing works until they do, and a child's account does not stay.
+    p.tok = ok.tok; p.id = ok.me.id; expect(await p.api('POST', '/api/rooms', { mode: 'classic' })).toMatchObject({ s: 403, b: { e: 'birth' } }); expect((await p.api('GET', '/api/sync')).s).toBe(200); await p.live(); p.send({ k: 'join', code: 'AAAAA' }); await p.until(() => p.log.some((m) => m.k === 'err' && m.e === 'birth')); p.bye();
+    expect((await p.ok('PATCH', '/api/me', { birth: 2000, name: 'Vega Norte' })).name).toBe('Vega Norte'); expect((await p.api('GET', '/api/friends')).s).not.toBe(403);
+    s = await start(); reply = () => [200, { id_token: jwt({ nonce: s.nonce, sub: '43' }) }]; const kid = new Phone(rig.url, 'k'), h3 = (await back(s.state)).split('h=')[1]!, r3 = await kid.ok('POST', '/api/auth/handoff', { h: h3, v }); kid.tok = r3.tok; expect(await kid.api('PATCH', '/api/me', { birth: new Date().getFullYear() - 9 })).toMatchObject({ s: 403, b: { e: 'age' } }); expect((await kid.api('GET', '/api/me')).s).toBe(401);
     s = await start(); reply = () => [200, { id_token: jwt({ nonce: 'other' }) }]; expect(await back(s.state)).toContain('err=google'); expect(await back(s.state)).toBe('');
     const [a] = await people('Bea') as [Phone]; const { ticket } = await a.ok('POST', '/api/auth/link'); s = await start(`&link=${ticket}`); reply = () => [200, { id_token: jwt({ nonce: s.nonce }) }]; expect(await back(s.state)).toContain('err=taken');
   });

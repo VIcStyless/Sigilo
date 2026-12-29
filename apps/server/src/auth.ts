@@ -22,7 +22,9 @@ export class Auth {
   get on(): boolean { return !!this.env.googleId && !!this.env.googleSecret; }
   private tidy(): void { const old = Date.now() - 600_000; for (const m of [this.trips, this.passes, this.tickets]) for (const [k, v] of m) if (v.t < old) m.delete(k); }
 
-  user(r: FastifyRequest): User { const t = bearer(r), u = t ? this.users.session(t) : null; if (!u) throw new Oops(401, 'auth'); this.lim.must(`u:${u.id}`, 120, 12); return u; }
+  user(r: FastifyRequest): User { const t = bearer(r), u = t ? this.users.session(t) : null; if (!u) throw new Oops(401, 'auth'); this.lim.must(`u:${u.id}`, 120, 12);
+    // Google does not say how old people are: until they do, an account can only finish its profile or be deleted.
+    if (u.birth == null && !/^\/api\/(me|sync|auth)\b/.test(r.url)) throw new Oops(403, 'birth'); return u; }
 
   routes(app: FastifyInstance): void {
     const ua = (r: FastifyRequest): string => clip(r.headers['user-agent'], 160);

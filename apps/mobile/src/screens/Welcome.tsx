@@ -4,12 +4,12 @@ import { LIMITS, NAME_RE, type Me } from '@sigilo/core';
 import { demoWorld } from '../game/demo.ts';
 import { errText, getLang, L } from '../lib/i18n.ts';
 import { google } from '../lib/links.ts';
-import { copy, load, save, share } from '../lib/native.ts';
-import { ApiError, post } from '../lib/net.ts';
-import { changeLang, enter, toast, useStore } from '../lib/store.ts';
+import { copy, load, openPage, save, share } from '../lib/native.ts';
+import { api, ApiError, post, SERVER } from '../lib/net.ts';
+import { changeLang, enter, leaveAccount, refresh, toast, useStore } from '../lib/store.ts';
 import { DEMO, withStage } from '../map/host.ts';
 import { EMPTY } from '../map/stage.ts';
-import { Btn, Field, IB, Logo } from '../ui/kit.tsx';
+import { ask, Btn, Field, IB, Logo } from '../ui/kit.tsx';
 
 /** The front page is the game itself: a chase around a park, seen from a slow drone. */
 function useDemo(): void { useEffect(() => { const t0 = performance.now() - 60_000; let i = 0, on = true; withStage((s) => { if (!on) return; s.setFollow(false); s.map.stop(); const wide = innerWidth >= 900; s.map.jumpTo({ center: DEMO, zoom: 17.3, pitch: 62, bearing: 20, padding: wide ? { left: 460, right: 0, top: 0, bottom: 0 } : { bottom: Math.round(innerHeight * 0.42), top: 0, left: 0, right: 0 } }); const f = (): void => { const t = performance.now() - t0; s.update(demoWorld(t)); if (!s.calm && !s.map.isMoving()) s.map.easeTo({ bearing: 20 + (t - 60_000) / 260 + 8, duration: 2100, easing: (k) => k }); }; f(); i = window.setInterval(f, 300); }); return () => { on = false; clearInterval(i); withStage((s) => { s.map.stop(); s.update(EMPTY); s.map.jumpTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 } }); }); }; }, []); }
@@ -32,7 +32,21 @@ function NewPlayer({ back, done }: { back: () => void; done: (r: { tok: string; 
     <Field label={L('Nombre', 'Name')} value={name} maxLength={LIMITS.name} autoCapitalize="words" enterKeyHint="next" placeholder={L('Como te llaman tus amigos', 'What your friends call you')} err={err?.f === 'name' ? err.x : null} onChange={(e) => { setName(e.target.value); setErr(null); }} />
     <Field label={L('Año de nacimiento', 'Year of birth')} value={year} inputMode="numeric" maxLength={4} placeholder="2004" err={err?.f === 'age' ? err.x : null} hint={L('Nadie lo verá. Hay que tener 14 años.', 'Nobody will see it. You must be 14 or over.')} onChange={(e) => { setYear(e.target.value.replace(/\D/g, '')); setErr(null); }} />
     {err?.f === 'all' && <p className="bad small" role="alert">{err.x}</p>}<Btn kind="main" size="lg" full disabled={clean.length < 3 || year.length < 4} onClick={send}>{L('Crear jugador', 'Create player')}</Btn>
-    <p className="tiny mute">{L('Tu ubicación solo se usa dentro de una partida y solo la ven quienes juegan contigo.', 'Your location is only used inside a match and only the people playing with you can see it.')} <a href="/privacidad.html" target="_blank" rel="noreferrer">{L('Privacidad', 'Privacy')}</a></p></form>;
+    <p className="tiny mute">{L('Tu ubicación solo se usa dentro de una partida y solo la ven quienes juegan contigo.', 'Your location is only used inside a match and only the people playing with you can see it.')} <button type="button" className="link" onClick={() => openPage(`${SERVER}/${L('privacidad', 'privacy')}.html`)}>{L('Privacidad', 'Privacy')}</button></p></form>;
+}
+/** Google does not say how old somebody is, and gives their real name: both are settled here, once. */
+export function Birth(): ReactNode {
+  const me = useStore((s) => s.me!), [name, setName] = useState(me.name), [year, setYear] = useState(''), [err, setErr] = useState<{ f: 'name' | 'age'; x: string } | null>(null), now = new Date().getFullYear(), y = Number(year), clean = name.trim();
+  const send = async (): Promise<void> => {
+    if (!NAME_RE.test(clean)) { setErr({ f: 'name', x: errText('name') }); return; } if (!(y > 1900 && y <= now)) { setErr({ f: 'age', x: L('Escribe un año, por ejemplo 2004.', 'Enter a year, for example 2004.') }); return; }
+    // A slip of the finger must not delete an account.
+    const young = now - y < 14; if (young && (await ask({ title: L(`¿Naciste en ${y}?`, `Were you born in ${y}?`), text: L('Sigilo es para mayores de 14 años. Si es así, esta cuenta se borra ahora.', 'Sigilo is for people aged 14 and over. If so, this account is deleted now.'), ok: L('Sí, borrar la cuenta', 'Yes, delete the account'), kind: 'bad' })) == null) return;
+    try { await api('PATCH', '/api/me', { birth: y, ...(clean !== me.name && { name: clean }) }); await refresh('me', 'friends'); } catch (e) { const t = e instanceof ApiError ? e.message : 'bad'; if (t === 'age' && young) { leaveAccount(); toast(errText('age'), 'warn'); return; } setErr({ f: t === 'name' ? 'name' : 'age', x: errText(t) }); }
+  };
+  return <section className="welcome"><div className="w-panel"><form className="col g16" onSubmit={(e) => { e.preventDefault(); void send(); }}><Head>{L('Ya casi estás', 'Almost there')}</Head>
+    <Field label={L('Nombre', 'Name')} value={name} maxLength={LIMITS.name} autoCapitalize="words" err={err?.f === 'name' ? err.x : null} hint={L('Es el que verán los demás. No hace falta que sea el tuyo.', 'This is what others will see. It does not have to be your real one.')} onChange={(e) => { setName(e.target.value); setErr(null); }} />
+    <Field label={L('Año de nacimiento', 'Year of birth')} value={year} inputMode="numeric" maxLength={4} placeholder="2004" err={err?.f === 'age' ? err.x : null} hint={L('Nadie lo verá. Hay que tener 14 años.', 'Nobody will see it. You must be 14 or over.')} onChange={(e) => { setYear(e.target.value.replace(/\D/g, '')); setErr(null); }} />
+    <Btn kind="main" size="lg" full disabled={clean.length < 3 || year.length < 4} onClick={send}>{L('Entrar', 'Enter')}</Btn><Btn kind="text" onClick={async () => { await post('/api/auth/logout').catch(() => {}); leaveAccount(); }}>{L('Cerrar sesión', 'Sign out')}</Btn></form></div></section>;
 }
 function WithCode({ back }: { back: () => void }): ReactNode {
   const conf = useStore((s) => s.conf), [code, setCode] = useState(''), [err, setErr] = useState<string | null>(null);

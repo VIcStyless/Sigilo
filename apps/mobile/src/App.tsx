@@ -9,7 +9,7 @@ import { back, dropToast, home, setView, useStore, type Screen, type Tab } from 
 import { lookOf, mountStage, stage } from './map/host.ts';
 import { Asker, Btn, Busy, Face } from './ui/kit.tsx';
 import { Home } from './screens/Home.tsx';
-import { Welcome } from './screens/Welcome.tsx';
+import { Birth, Welcome } from './screens/Welcome.tsx';
 import { Match } from './screens/Match.tsx';
 
 const Chats = lazy(() => import('./screens/Chats.tsx').then((m) => ({ default: m.Chats }))), Chat = lazy(() => import('./screens/Chat.tsx').then((m) => ({ default: m.Chat }))), Comms = lazy(() => import('./screens/Comms.tsx').then((m) => ({ default: m.Comms }))), Comm = lazy(() => import('./screens/Comms.tsx').then((m) => ({ default: m.Comm })));
@@ -61,7 +61,7 @@ function Shell(): ReactNode {
 }
 export function App(): ReactNode {
   const uid = useStore((s) => s.me?.id ?? null); useEffect(() => povUser(uid), [uid]);
-  const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view);
-  return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? <Shell /> : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
+  const boot = useStore((s) => s.boot), inMatch = useStore((s) => !!s.view), young = useStore((s) => !!s.me && s.me.birth == null);
+  return <div className={`${inMatch ? 'in-match' : ''}`} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}><MapHost />{boot === 'in' ? (young ? <Birth /> : <Shell />) : boot === 'out' ? <Welcome /> : boot === 'old' ? <Old /> : null}<Banner /><Toasts /><Asker /></div>;
 }
 const Old = (): ReactNode => <div className="dialog"><div><h2>{L('Hay una versión nueva', 'There is a new version')}</h2><p className="dim">{L('Esta ya no puede hablar con el servidor. Actualiza Sigilo para seguir jugando.', 'This one can no longer talk to the server. Update Sigilo to keep playing.')}</p><Btn kind="main" onClick={() => location.reload()}>{L('Actualizar', 'Update')}</Btn></div></div>;

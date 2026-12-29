@@ -41,11 +41,11 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
   /* the game itself, for browsers, and invitation links with a proper preview */
   const index = join(env.web, 'index.html');
   if (existsSync(index)) {
-    await web.register(fastifyStatic, { root: env.web, wildcard: false, index: false, preCompressed: true, setHeaders: (res, path) => { void res.header('cache-control', /\/(assets|models)\//.test(path) ? 'public, max-age=31536000, immutable' : 'public, max-age=300'); } });
+    await web.register(fastifyStatic, { root: env.web, wildcard: false, index: false, preCompressed: true, setHeaders: (res, path) => { void res.header('cache-control', /\/(assets|models)\//.test(path) ? 'public, max-age=31536000, immutable' : /\/sw\.js$/.test(path) ? 'no-cache' : 'public, max-age=300'); } });
     const html = readFileSync(index, 'utf8'), esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const page = (title?: string, about?: string): string => (title ? html.replace(/<title>.*?<\/title>/, `<title>${esc(title)}</title>`).replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(title)}`).replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(about ?? '')}`) : html);
     web.setNotFoundHandler((r, res) => {
-      const path = r.url.split('?')[0]!; if (r.method !== 'GET' || path.startsWith('/api/') || /\.\w{2,5}$/.test(path)) return res.code(404).send({ e: 'missing' });
+      const path = r.url.split('?')[0]!; if (r.method !== 'GET' || path.startsWith('/api/') || /\.\w{2,12}$/.test(path)) return res.code(404).send({ e: 'missing' });
       const j = /^\/j\/(\w{5})$/.exec(path), room = j && rooms.code(j[1]!), c = /^\/c\/(\w{8})$/.exec(path), comm = c && db.get<{ name: string; about: string }>('select name,about from comms where code=?', c[1]!.toUpperCase());
       const body = room ? page(`Partida de ${MODES[room.m.s.mode].name.es} en Sigilo`, `${room.m.p(room.m.s.host)?.name ?? ''} te espera. Código ${room.m.s.code}.`) : comm ? page(`${comm.name} en Sigilo`, comm.about || 'Te invitan a una comunidad.') : page();
       return res.headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': CSP, 'permissions-policy': 'geolocation=(self), camera=(self), microphone=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), screen-wake-lock=(self), fullscreen=(self)' }).send(body);
@@ -58,6 +58,7 @@ export async function build(env: Env, o: { memory?: boolean; quiet?: boolean } =
     binary(c, b) { if (b[0] === 1) rooms.frame(c.user, b.subarray(1)); },
     message(c, m) {
       try {
+        if (m.k !== 'clock' && m.k !== 'hello' && users.get(c.user).birth == null) throw new Oops(403, 'birth');
         switch (m.k) {
           case 'clock': c.send({ k: 'clock', c: m.c, s: Date.now() }); break;
           case 'join': if (!hub.lim.take(`join:${c.user}`, 12, 0.2)) throw new Oops(429, 'slow'); rooms.enter(c, rooms.join(c.user, clip(m.code, 8).toUpperCase())); break;

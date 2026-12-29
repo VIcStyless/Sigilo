@@ -4,7 +4,7 @@ import { L } from '../lib/i18n.ts';
 import { gpsInfo, onGps, type GpsInfo } from '../lib/gps.ts';
 import { setPrefs, useStore } from '../lib/store.ts';
 import { stage, withStage } from '../map/host.ts';
-import { IB, Seg, Sheet, Switch } from './kit.tsx';
+import { IB, Out, Seg, Sheet, Switch } from './kit.tsx';
 
 export const useGps = (): GpsInfo => { const [g, set] = useState(gpsInfo); useEffect(() => onGps(() => set(gpsInfo())), []); return g; };
 /** Keeps the centre of the map in the part of the screen that no panel covers. */
@@ -20,7 +20,7 @@ export function FollowBtn(): ReactNode {
   const on = useFollow(), g = useGps(), [turn, setTurn] = useState(false);
   return <IB tile icon={g.state === 'denied' ? GpsSlash : on ? GpsFix : Crosshair} on={on} label={on ? (turn ? L('Norte arriba', 'North up') : L('Girar conmigo', 'Turn with me')) : L('Ir a mí', 'Go to me')} onClick={() => withStage((s) => { if (!s.follow) { s.recenter(); setPrefs({ follow: true }); return; } const t = !s.headingUp; setTurn(t); if (t) s.headingUp = true; else s.north(); })} />;
 }
-export function LayersBtn(): ReactNode { const [open, set] = useState(false); return <><IB tile icon={Stack} label={L('Mapa', 'Map')} onClick={() => set(true)} />{open && <Layers onClose={() => set(false)} />}</>; }
+export function LayersBtn(): ReactNode { const [open, set] = useState(false); return <><IB tile icon={Stack} label={L('Mapa', 'Map')} onClick={() => set(true)} />{open && <Out><Layers onClose={() => set(false)} /></Out>}</>; }
 export function Layers({ onClose }: { onClose: () => void }): ReactNode {
   const p = useStore((s) => s.prefs);
   return <Sheet title={L('Mapa', 'Map')} onClose={onClose}>

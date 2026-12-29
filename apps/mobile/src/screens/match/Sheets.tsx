@@ -1,7 +1,7 @@
 import { ArrowsOutSimple, Backspace, Broadcast, Camera, CameraRotate, ClockCountdown, DeviceMobileSlash, FlagCheckered, Gear, HandCoins, Handshake, Images, ListBullets, LockSimple, MapPinLine, Mountains, Pause, Play, Question, Robot, SignOut, Siren, Skull, StopCircle, UserFocus, WarningCircle } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ITEM_IDS, itemAllowed, itemPrice, ITEMS, MODES, type ItemId, type PubPlayer, type TagMethod, type View } from '@sigilo/core';
-import { camOn, onMotion, startCam, stopCam, useCam, useTick } from '../../game/hooks.ts';
+import { camFresh, camOn, onMotion, startCam, stopCam, useCam, useTick } from '../../game/hooks.ts';
 import { ITEM_ICON, teamName, teamVar } from '../../game/meta.ts';
 import { ModeRules } from '../../game/Setup.tsx';
 import { colorOf, isFoe, targets } from '../../game/world.ts';
@@ -10,7 +10,7 @@ import { buzz } from '../../lib/native.ts';
 import { act, serverNow } from '../../lib/net.ts';
 import { go, matchNow, setView, toast, useStore } from '../../lib/store.ts';
 import { stage } from '../../map/host.ts';
-import { ask, Btn, Chip, Credits, Empty, Face, IB, Note, Range, Seg, Sheet } from '../../ui/kit.tsx';
+import { ask, Btn, Chip, Credits, Empty, Face, IB, Note, Range, Seg, Sheet, useNow } from '../../ui/kit.tsx';
 import { Qr, QrReader } from '../../ui/Qr.tsx';
 import { doAct, why } from './act.ts';
 import { leaveRoom } from './Lobby.tsx';
@@ -67,7 +67,7 @@ function Give({ v, p, onClose }: { v: View; p: PubPlayer; onClose: () => void })
 }
 
 /* ---------- cameras ---------- */
-function CamBox({ v, id, big, onClick }: { v: View; id: string; big?: boolean; onClick: () => void }): ReactNode { const ref = useCam(id), p = v.players.find((q) => q.id === id); return <button type="button" className={`cam ${big ? 'big' : ''}`} onClick={onClick}><canvas ref={ref} /><span style={{ borderColor: p ? colorOf(v, p) : undefined }}>{p?.name}</span></button>; }
+function CamBox({ v, id, big, onClick }: { v: View; id: string; big?: boolean; onClick: () => void }): ReactNode { const ref = useCam(id), p = v.players.find((q) => q.id === id), t0 = useRef(Date.now()), now = useNow(700), on = camFresh(id); return <button type="button" className={`cam ${big ? 'big' : ''}`} onClick={onClick}><canvas ref={ref} style={{ opacity: on ? 1 : 0 }} />{!on && now - t0.current > 1200 && <em>{L('Ahora no puedes verle', 'You cannot see them now')}</em>}<span style={{ borderColor: p ? colorOf(v, p) : undefined }}>{p?.name}</span></button>; }
 export function CamsSheet({ v, onClose }: { v: View; onClose: () => void }): ReactNode {
   const cams = useStore((s) => s.cams), [on, setOn] = useState(camOn), [face, setFace] = useState(false), [big, setBig] = useState<string | null>(null), l = Object.keys(cams).filter((id) => id !== v.me.id); const start = async (f: boolean): Promise<void> => { setFace(f); if (await startCam(f)) setOn(true); else { setOn(false); toast(L('No puedo abrir la cámara. Revisa el permiso.', 'I cannot open the camera. Check the permission.'), 'warn'); } };
   return <Sheet tall title={L('Cámaras', 'Cameras')} onClose={onClose}><div className="row">{on ? <><Btn full kind="bad" icon={StopCircle} onClick={() => { stopCam(); setOn(false); }}>{L('Dejar de emitir', 'Stop streaming')}</Btn><IB icon={CameraRotate} label={L('Cambiar de cámara', 'Switch camera')} onClick={() => start(!face)} /></> : <Btn full kind="main" icon={Broadcast} onClick={() => start(false)}>{L('Emitir mi cámara', 'Stream my camera')}</Btn>}</div><p className="small mute" style={{ margin: '8px 0 14px' }}>{on ? L('Estás emitiendo. Te ven quienes pueden verte en el mapa.', 'You are live. Whoever can see you on the map can watch.') : L('Flota sobre tu personaje en el mapa. No se graba nada.', 'It floats above your character on the map. Nothing is recorded.')}</p>

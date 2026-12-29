@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "types": ["vite/client", "node"] }, "include": ["src", "test", "vite.config.ts", "capacitor.config.ts"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "types": ["vite/client", "node"] }, "include": ["src", "test", "scripts/web.ts", "vite.config.ts", "capacitor.config.ts"], "exclude": ["src/sw.js"] }

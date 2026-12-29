@@ -67,10 +67,12 @@ export function startCam(face: boolean): Promise<boolean> {
 }
 export function stopCam(): void { mine?.stop(); }
 export const camOn = (): boolean => !!mine;
-const dec = new TextDecoder(), views = new Map<string, Set<HTMLCanvasElement>>();
+const dec = new TextDecoder(), views = new Map<string, Set<HTMLCanvasElement>>(), seenAt = new Map<string, number>();
+/** Pictures only arrive from the people the rules let you see. */
+export const camFresh = (id: string): boolean => Date.now() - (seenAt.get(id) ?? 0) < 2500;
 /** Shows somebody's camera on a canvas, besides the screen that floats over them on the map. */
 export function useCam(id: string): React.RefObject<HTMLCanvasElement | null> { const ref = useRef<HTMLCanvasElement>(null); useEffect(() => { const c = ref.current; if (!c) return; const s = views.get(id) ?? new Set(); s.add(c); views.set(id, s); return () => { s.delete(c); }; }, [id]); return ref; }
 export function useCams(ids: string[]): void {
   const key = ids.join(); useEffect(() => { send({ k: 'watch', who: key ? key.split(',') : [] }); }, [key]);
-  useEffect(() => onBinary((b) => { if (b[0] !== 1) return; const n = b[1]!, id = dec.decode(b.subarray(2, 2 + n)); void createImageBitmap(new Blob([b.slice(2 + n)], { type: 'image/jpeg' })).then((m) => { for (const c of views.get(id) ?? []) { c.width = m.width; c.height = m.height; c.getContext('2d')?.drawImage(m, 0, 0); } withStage((s) => s.camera(id, m)); }, () => {}); }), []);
+  useEffect(() => onBinary((b) => { if (b[0] !== 1) return; const n = b[1]!, id = dec.decode(b.subarray(2, 2 + n)); seenAt.set(id, Date.now()); void createImageBitmap(new Blob([b.slice(2 + n)], { type: 'image/jpeg' })).then((m) => { for (const c of views.get(id) ?? []) { c.width = m.width; c.height = m.height; c.getContext('2d')?.drawImage(m, 0, 0); } withStage((s) => s.camera(id, m)); }, () => {}); }), []);
 }
