@@ -46,7 +46,10 @@ try {
   if (await hand('tap', 'Permitir', { wait: '6' }) != null) ok(await hand('alert', 'Allow|Permitir') != null, 'and asks for notifications'); await sleep(1500); await shot('5-lobby');
 
   step('start'); await h.act({ k: 'want', side: 'hider' }); await c.act({ k: 'want', side: 'hunter' }); await tap('Esconderme'); await tap('Estoy listo'); await h.until(() => me().ready, 9000); console.log('start', await h.act({ k: 'start' }));
-  await h.until(() => h.v!.phase === 'playing', 8000); await sleep(9000); await shot('6-match'); ok(me().team === 'hider' && gap() < 20, 'a teammate sees where it is', { team: me().team, gap: gap(), q: me().q });
+  await h.until(() => h.v!.phase === 'playing', 8000);
+  // A slow Mac sets off on its walk well after being told. From its first moves on, both clocks agree.
+  const first = me().at; if (!await soon(() => !!me().at && (!first || dist(first, me().at!) > 4))) throw new Error('the phone is not moving'); const late = Date.now() - t1 - (dist(from, me().at!) / pace) * 1000; t1 += late; console.log(`  the walk set off ${(late / 1000).toFixed(0)} s late`);
+  await sleep(9000); await shot('6-match'); ok(me().team === 'hider' && gap() < 20, 'a teammate sees where it is', { team: me().team, gap: gap(), q: me().q });
 
   step('another app'); await hand('home'); await sleep(2000); await shot('7-home'); await sleep(38_000); ok(gap() < 25 && me().q === 'good', 'and is still followed', { gap: gap(), q: me().q, online: me().online });
 
